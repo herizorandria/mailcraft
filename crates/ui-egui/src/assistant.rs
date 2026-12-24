@@ -594,7 +594,9 @@ fn daily_row(app: &mut MailApp, ui: &mut Ui) {
     let mut asked = None;
     ui.horizontal_wrapped(|ui| {
         for (n, (label, text)) in daily().into_iter().enumerate() {
-            let r = ui.add_enabled_ui(ready, |ui| plain_button(ui, label)).inner.on_hover_text(text);
+            // (Added straight to the row, which then begins a new line where one doesn't fit.)
+            let button = egui::Button::new(RichText::new(label).font(medium(12.0))).corner_radius(6.0).min_size(vec2(0.0, 26.0));
+            let r = ui.add_enabled(ready, button).on_hover_text(text);
             app.hit.add("assistantDaily", n as u64, r.rect);
             if r.clicked() {
                 asked = Some(text);
