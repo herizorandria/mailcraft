@@ -178,7 +178,7 @@ fn an_answer_is_read_aloud_only_when_the_owner_wants_it_and_stops_with_the_next_
         Some(Box::new(Reading(count.clone())))
     }));
     let ctx = egui::Context::default();
-    let mut turn = |app: &mut MailApp| {
+    let turn = |app: &mut MailApp| {
         app.execute("ui.assistant", json!({"prompt": "hello"})).unwrap();
         let job = jobs.borrow_mut().pop().unwrap();
         job.events.send(Event::Reply("Trois mails.".into())).unwrap();
