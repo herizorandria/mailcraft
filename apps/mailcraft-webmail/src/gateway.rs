@@ -1,0 +1,281 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! What each address answers, without a socket: [`Gateway::handle`] takes a request read whole.
+
+use mailcraft_model::secret::Secret;
+use serde_json::{Value, json};
+
+use crate::imap::{Desk, Trouble};
+use crate::pages::{self, No};
+use crate::sessions::{Session, Sessions, digest, lock};
+use crate::site::Site;
+use crate::{api, mail};
+
+/// The most a request may be: a call of the API, and a message to be sent.
+pub const MAX_API: usize = 8 << 20;
+pub const MAX_UPLOAD: usize = 40 << 20;
+
+const COOKIE: &str = "__Host-mailcraft";
+/// Whose mail the browser keeps (a digest), so that another's isn't found there.
+const WHOSE: &str = "__Host-mailcraft-whose";
+const CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; \
+                   connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
+pub struct Request {
+    pub method: String,
+    pub path: String,
+    /// Names in lower case.
+    pub fields: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+impl Request {
+    pub fn field(&self, name: &str) -> Option<&str> {
+        self.fields.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
+    }
+
+    fn cookie(&self, name: &str) -> Option<&str> {
+        let all = self.fields.iter().filter(|(k, _)| k == "cookie").flat_map(|(_, v)| v.split(';'));
+        all.filter_map(|c| c.trim().split_once('=')).find(|(k, _)| *k == name).map(|(_, v)| v)
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Response {
+    pub status: u16,
+    pub fields: Vec<(&'static str, String)>,
+    pub body: Vec<u8>,
+}
+
+impl Response {
+    pub fn new(status: u16, kind: &str, body: impl Into<Vec<u8>>) -> Response {
+        let headers = vec![
+            ("content-type", kind.to_string()),
+            ("x-content-type-options", "nosniff".into()),
+            // (Not `no-referrer`: with it a browser sends the sign-in form from the origin `null`.)
+            ("referrer-policy", "same-origin".into()),
+            ("cache-control", "no-store".into()),
+        ];
+        Response { status, fields: headers, body: body.into() }
+    }
+    pub fn text(status: u16, text: &str) -> Response {
+        Response::new(status, "text/plain; charset=utf-8", text)
+    }
+    pub fn json(status: u16, v: &Value) -> Response {
+        Response::new(status, "application/json", v.to_string())
+    }
+    /// Problem details (RFC 9457).
+    pub fn problem(status: u16, kind: &str, detail: &str) -> Response {
+        let v = json!({"type": kind, "status": status, "detail": detail});
+        Response::new(status, "application/problem+json", v.to_string())
+    }
+    fn page(status: u16, html: String) -> Response {
+        Response::new(status, "text/html; charset=utf-8", html)
+            .with("content-security-policy", CSP)
+            .with("cross-origin-opener-policy", "same-origin")
+            .with("x-frame-options", "DENY")
+    }
+    pub fn with(mut self, name: &'static str, value: impl Into<String>) -> Response {
+        if name == "cache-control" {
+            self.fields.retain(|(k, _)| *k != name);
+        }
+        self.fields.push((name, value.into()));
+        self
+    }
+    fn to(place: &str) -> Response {
+        Response::text(303, "").with("location", place)
+    }
+}
+
+/// The answer to trouble with the mail server.
+/// How a cookie is set: for HTTPS, for no script, and for no other site's requests.
+const KEEP: &str = "Path=/; Secure; HttpOnly; SameSite=Strict";
+
+pub fn troubled(t: &Trouble) -> Response {
+    match t {
+        Trouble::Refused => Response::problem(401, "about:blank", "the mail server refused the password"),
+        Trouble::Down => Response::problem(503, "about:blank", "the mail server doesn't answer").with("retry-after", "30"),
+        Trouble::Said(why) => Response::problem(500, "about:blank", why),
+    }
+}
+
+pub struct Gateway {
+    imap: u16,
+    smtp: u16,
+    site: Site,
+    sessions: Sessions,
+}
+
+impl Gateway {
+    pub fn new(imap: u16, smtp: u16, site: Site) -> Gateway {
+        Gateway { imap, smtp, site, sessions: Sessions::default() }
+    }
+
+    pub fn sweep(&self) {
+        self.sessions.sweep();
+    }
+
+    pub fn handle(&self, r: &Request) -> Response {
+        match (r.method.as_str(), r.path.as_str()) {
+            ("GET" | "HEAD", "/" | "/index.html") => self.home(r),
+            ("GET", "/sign-in.css") => Response::new(200, "text/css; charset=utf-8", pages::STYLE).with("cache-control", "public, max-age=3600"),
+            ("GET", "/sign-in") => Response::to("/"),
+            ("POST", "/sign-in") => self.sign_in(r),
+            ("GET", "/sign-out") => self.sign_out(r),
+            ("GET", "/health") => Response::text(200, "ok"),
+            (_, path) if path.starts_with("/jmap/") => match self.signed_in(r) {
+                Some(s) => {
+                    let answer = self.jmap(r, &s);
+                    if answer.status == 401 {
+                        self.sessions.end(&s);
+                    }
+                    answer
+                }
+                None => Response::problem(401, "about:blank", "not signed in"),
+            },
+            ("GET", path) => self.file(r, path.trim_start_matches('/')),
+            _ => Response::text(404, "nothing here"),
+        }
+    }
+
+    /// The session of a request of the app's: by the page's token, never by a cookie, so that no
+    /// other site's page can ask in the owner's name.
+    fn signed_in(&self, r: &Request) -> Option<std::sync::Arc<Session>> {
+        let (scheme, token) = r.field("authorization")?.split_once(' ')?;
+        scheme.eq_ignore_ascii_case("bearer").then(|| self.sessions.of_token(token.trim()))?
+    }
+
+    fn file(&self, r: &Request, name: &str) -> Response {
+        let Some(f) = self.site.files.get(name) else { return Response::text(404, "nothing here") };
+        // (Each name holds its content's digest, but the fonts' and licences'.)
+        let answer = |body: &[u8]| Response::new(200, f.kind, body).with("cache-control", "public, max-age=604800").with("vary", "accept-encoding");
+        let takes = r.field("accept-encoding").is_some_and(|v| v.split(',').any(|c| c.trim().split(';').next() == Some("gzip")));
+        match &f.gzip {
+            Some(z) if takes => answer(z).with("content-encoding", "gzip"),
+            _ => answer(&f.whole),
+        }
+    }
+
+    fn home(&self, r: &Request) -> Response {
+        let signed = r.cookie(COOKIE).and_then(|c| self.sessions.of_cookie(c));
+        match (signed, origin(r)) {
+            (Some(s), Some(origin)) => Response::page(200, pages::app(&self.site.index, &s.email, s.token.as_str(), &origin)),
+            _ => Response::page(200, pages::sign_in(french(r), "", None)),
+        }
+    }
+
+    fn sign_in(&self, r: &Request) -> Response {
+        // A form of this very site's: a browser says where one comes from.
+        if r.field("origin").is_none_or(|o| Some(o.to_string()) != origin(r)) {
+            return Response::text(403, "the form must come from this site");
+        }
+        let form = form(&r.body);
+        let field = |name: &str| form.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str()).unwrap_or_default();
+        let email = field("email").trim().to_lowercase();
+        let again = |status, no| Response::page(status, pages::sign_in(french(r), &email, Some(no)));
+        let sound = email.len() <= 254 && email.contains('@') && email.chars().all(|c| c.is_ascii_graphic() && !"\"\\<>".contains(c));
+        let password = Secret::new(field("password"));
+        if !sound || password.as_str().is_empty() || password.as_str().len() > 1_000 || password.as_str().contains(['\r', '\n', '\0']) {
+            return again(401, No::Wrong);
+        }
+        // (nginx says who asks; it is the only one that reaches this port. Without it, all count as one.)
+        let from = r.field("x-real-ip").unwrap_or("?").chars().take(64).collect::<String>();
+        if !self.sessions.may_try(&from, &email) {
+            return again(429, No::TooMany);
+        }
+        let mut desk = Desk::new(self.imap);
+        match desk.open(&email, password.as_str()) {
+            Ok(_) => {}
+            Err(Trouble::Refused) => {
+                self.sessions.failed(&from, &email);
+                return again(401, No::Wrong);
+            }
+            Err(_) => return again(503, No::Unreachable),
+        }
+        if let Some(old) = r.cookie(COOKIE) {
+            self.sessions.close(old);
+        }
+        let Some(cookie) = self.sessions.open(&email, password, desk) else { return again(503, No::Unreachable) };
+        let whose = digest(email.as_bytes());
+        let answer = Response::to("/")
+            .with("set-cookie", format!("{COOKIE}={cookie}; {KEEP}"))
+            .with("set-cookie", format!("{WHOSE}={whose}; {KEEP}; Max-Age=31536000"));
+        // Another person's mail may be kept in this browser: it goes first.
+        if r.cookie(WHOSE) == Some(whose.as_str()) { answer } else { answer.with("clear-site-data", "\"storage\"") }
+    }
+
+    fn sign_out(&self, r: &Request) -> Response {
+        // (A link on another site brings no cookie, `SameSite=Strict`, and signs nobody out.)
+        let Some(cookie) = r.cookie(COOKIE) else { return Response::to("/") };
+        self.sessions.close(cookie);
+        Response::to("/").with("set-cookie", format!("{COOKIE}=; {KEEP}; Max-Age=0")).with("clear-site-data", "\"storage\"")
+    }
+
+    fn jmap(&self, r: &Request, s: &Session) -> Response {
+        let mut desk = lock(&s.desk);
+        match (r.method.as_str(), r.path.as_str()) {
+            ("GET", "/jmap/session") => Response::json(200, &api::session(&s.email)),
+            ("POST", "/jmap/api") => api::call(&mut desk, s, self.smtp, &r.body),
+            ("POST", "/jmap/upload/a/") => match desk.keep(&r.body) {
+                Some(id) => {
+                    let kind = r.field("content-type").unwrap_or("application/octet-stream");
+                    Response::json(201, &json!({"accountId": api::ACCOUNT, "blobId": id, "type": kind, "size": r.body.len()}))
+                }
+                None => Response::problem(413, "urn:ietf:params:jmap:error:limit", "too large"),
+            },
+            ("GET", path) => {
+                let blob = path.strip_prefix("/jmap/download/a/").and_then(|p| p.split_once('/')).map(|(blob, _)| blob);
+                match blob.map(|b| mail::blob(&mut desk, s, b)) {
+                    Some(Ok(Some(bytes))) => {
+                        Response::new(200, "application/octet-stream", bytes).with("content-disposition", "attachment; filename=\"message.eml\"")
+                    }
+                    Some(Err(e)) => troubled(&e),
+                    _ => Response::problem(404, "about:blank", "no such blob"),
+                }
+            }
+            _ => Response::problem(404, "about:blank", "nothing here"),
+        }
+    }
+}
+
+/// This site's own origin, as the browser sees it. TLS ends before the gateway, and a cookie it
+/// sets is for HTTPS alone; a browser takes loopback for as good, for trying it.
+fn origin(r: &Request) -> Option<String> {
+    let host = r.field("host").filter(|h| !h.is_empty() && h.len() <= 260 && h.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c)))?;
+    let name = host.rsplit_once(':').map_or(host, |(n, _)| n);
+    let scheme = if matches!(name, "localhost" | "127.0.0.1") { "http" } else { "https" };
+    Some(format!("{scheme}://{host}"))
+}
+
+fn french(r: &Request) -> bool {
+    r.field("accept-language").is_some_and(|l| l.trim_start().to_ascii_lowercase().starts_with("fr"))
+}
+
+/// `application/x-www-form-urlencoded`.
+fn form(body: &[u8]) -> Vec<(String, String)> {
+    let plain = |t: &[u8]| -> String {
+        let mut out = Vec::with_capacity(t.len());
+        let mut i = 0;
+        while let Some(b) = t.get(i) {
+            let coded = t.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok());
+            match (b, coded) {
+                (b'%', Some(byte)) => {
+                    out.push(byte);
+                    i += 3;
+                    continue;
+                }
+                (b'+', _) => out.push(b' '),
+                _ => out.push(*b),
+            }
+            i += 1;
+        }
+        String::from_utf8_lossy(&out).into_owned()
+    };
+    body.split(|b| *b == b'&')
+        .take(20)
+        .map(|pair| {
+            let mut parts = pair.splitn(2, |b| *b == b'=');
+            (plain(parts.next().unwrap_or_default()), plain(parts.next().unwrap_or_default()))
+        })
+        .collect()
+}

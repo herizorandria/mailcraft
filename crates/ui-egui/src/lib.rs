@@ -499,6 +499,16 @@ pub struct Services {
     /// Desktop: the assistant's way to its provider and to the microphone. Absent in the browser
     /// and the tests: there is no assistant.
     pub assistant: Option<assistant::Host>,
+    /// Web: leave the server that signed the owner in and serves this page, which then clears what
+    /// this browser kept of the mailbox. Absent everywhere else.
+    pub sign_out: Option<Box<dyn Fn()>>,
+    /// Web: open the sign-in page of that server again, keeping what this browser has.
+    pub sign_in_again: Option<Box<dyn Fn()>>,
+    /// Web, beside its own mail server: the storage is a few megabytes, and the server gives any
+    /// message whole at once. A message is then fetched when it is opened, never in the
+    /// background, and what is kept of the server's mail is headers and previews
+    /// ([`mailcraft_engine::cmd::offline::lighter`]).
+    pub keeps_little: bool,
     /// Local system dictionaries for the message composer, when the host provides them.
     pub spelling: Option<spelling::Host>,
     /// The Windows host reads the local Recent Items folder on a worker, only when asked by the owner.
@@ -2209,6 +2219,18 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r#"{"value"?: bool (default: toggle)} | {"prompt": string} | {"stop": true} — the assistant's panel: open or close it, ask it something as if typed there, or stop it. What it runs is an agent's, whoever asked: sending and the like wait for the owner's click. Answers {"open", "enabled", "busy", "lines"}"#,
     ),
     (
+        "ui.signOut",
+        "Sign Out",
+        "File",
+        r#"{"confirmed"?: true} — in a browser, at a server that signed the owner in: leave it, and clear what this browser kept of the mailbox; asks first. The owner's own click only, never an agent's"#,
+    ),
+    (
+        "ui.webSignIn",
+        "Sign In Again",
+        "File",
+        r#"{} — in a browser, at a server that signed the owner in and has since ended it: its sign-in page. What this browser keeps of the mailbox stays. The owner's own click only, never an agent's"#,
+    ),
+    (
         "ui.copyDiagnostics",
         "Copy Diagnostics",
         "Help",
@@ -3324,6 +3346,8 @@ impl MailApp {
                 mailbox_encryption::enabled(self)
             }
             None if id == "ui.assistant" => self.services.assistant.is_some(),
+            None if id == "ui.signOut" => self.services.sign_out.is_some(),
+            None if id == "ui.webSignIn" => self.services.sign_in_again.is_some(),
             None if id == "ui.openDataFolder" => self.services.data_folder.is_some() && !self.data_removed,
             None if id == "ui.replaceStoredMailbox" => opening::replace_refused(self).is_none(),
             None if id == "ui.downloadStoredMailbox" => opening::download_refused(self).is_none(),
@@ -4257,6 +4281,21 @@ impl MailApp {
                 Ok(json!({}))
             }
             "ui.assistant" => assistant::command(self, p),
+            "ui.webSignIn" => match &self.services.sign_in_again {
+                None => Err(tl!("This is only for MailCraft in the browser, at a server that signed you in.").into()),
+                Some(open) => {
+                    open();
+                    Ok(json!({}))
+                }
+            },
+            "ui.signOut" => match &self.services.sign_out {
+                None => Err(tl!("This is only for MailCraft in the browser, at a server that signed you in.").into()),
+                Some(_) if p.get("confirmed").and_then(Value::as_bool) != Some(true) => Err(tl!("Signing out asks the owner first.").into()),
+                Some(sign_out) => {
+                    sign_out();
+                    Ok(json!({}))
+                }
+            },
             "ui.copyDiagnostics" => {
                 let text = report_problem::diagnostics(self);
                 if let Some(ctx) = &self.ctx {
@@ -7619,7 +7658,7 @@ impl MailApp {
         self.last_autosave = now;
         let rev = self.session.rev();
         let result = if let Some(persist) = &self.services.persist {
-            mailcraft_engine::io::write_mailbox(&self.session.mailbox).and_then(|bytes| persist(&bytes))
+            self.bytes_to_keep().and_then(|bytes| persist(&bytes))
         } else if let (Some(saver), Some(path)) = (&self.services.saver, &self.session.path) {
             // A snapshot costs next to nothing (the items are shared), and is only taken of a
             // state not already on its way. Writing it is the saver's business, all of it on its
@@ -7640,6 +7679,14 @@ impl MailApp {
                 self.status(i18n::fmt(tl!("Couldn't save the mailbox: {error}"), &[("error", &e)]));
             }
         }
+    }
+
+    /// The mailbox as the host's own storage keeps it ([`Services::persist`]).
+    pub(crate) fn bytes_to_keep(&self) -> Result<Vec<u8>, String> {
+        if self.services.keeps_little {
+            return mailcraft_engine::io::write_mailbox(&mailcraft_engine::cmd::offline::lighter(&self.session.mailbox));
+        }
+        mailcraft_engine::io::write_mailbox(&self.session.mailbox)
     }
 
     /// What the background saver got done since the last look ([`Services::saver`]). Returns

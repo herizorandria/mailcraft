@@ -147,6 +147,22 @@ fn on_server_at_most(m: &Message) -> u64 {
     text.saturating_mul(78) / 25 + m.size().saturating_sub(text).saturating_mul(137) / 100
 }
 
+/// `mb` with the messages its JMAP servers have as they are here gone back to their headers and
+/// preview: what is written to a storage too small for their text and files (a browser's few
+/// megabytes). Everything that is only here stays whole: drafts, what waits to be sent.
+pub fn lighter(mb: &mailcraft_model::Mailbox) -> mailcraft_model::Mailbox {
+    let window = OfflineWindow::jmap_copies(mb);
+    let mut light = mb.clone();
+    let going: Vec<Id> = mb.messages.values().filter(|m| !m.unfetched && !window.within(m)).map(|m| m.id).collect();
+    for id in going {
+        if let Ok(m) = light.message_mut(id) {
+            let preview = mailcraft_html::text_preview(&m.shown_text(), PREVIEW);
+            graph_down::thin_message(m, preview);
+        }
+    }
+    light
+}
+
 /// The bytes of content message `m` has, in memory and kept on disk.
 pub(crate) fn content_bytes(m: &Message) -> u64 {
     let body = m.body.text.len() as u64 + m.body.html.as_ref().map_or(0, |h| h.len() as u64) + m.hidden_text.len() as u64;

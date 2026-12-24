@@ -938,7 +938,7 @@ pub(crate) fn after_swap(app: &mut MailApp, copy: Option<Vec<u8>>) {
     }
     let Some(persist) = &app.services.persist else { return };
     let rev = app.session.rev();
-    match mailcraft_engine::io::write_mailbox(&app.session.mailbox).and_then(|bytes| persist(&bytes)) {
+    match app.bytes_to_keep().and_then(|bytes| persist(&bytes)) {
         Ok(()) => app.saved_rev = rev,
         Err(e) => app.status(crate::i18n::fmt(tl!("Couldn't save the mailbox: {error}"), &[("error", &e)])),
     }
@@ -949,7 +949,7 @@ fn flush_pending(app: &mut MailApp) -> Result<(), String> {
     let rev = app.session.rev();
     let keeps = stored_state(app).is_none_or(|state| state == StoredState::Kept);
     let Some(persist) = app.services.persist.as_ref().filter(|_| keeps && app.autosave && rev != app.saved_rev) else { return Ok(()) };
-    mailcraft_engine::io::write_mailbox(&app.session.mailbox).and_then(|bytes| persist(&bytes))?;
+    app.bytes_to_keep().and_then(|bytes| persist(&bytes))?;
     app.saved_rev = rev;
     Ok(())
 }
@@ -991,7 +991,7 @@ pub(crate) fn replace_stored(app: &mut MailApp, params: &Value) -> Result<Value,
         return Err(nothing_kept_here_text());
     };
     let rev = app.session.rev();
-    mailcraft_engine::io::write_mailbox(&app.session.mailbox).and_then(|bytes| replace(&bytes, copy.as_deref()))?;
+    app.bytes_to_keep().and_then(|bytes| replace(&bytes, copy.as_deref()))?;
     app.saved_rev = rev;
     app.unkept_said = None;
     app.status(tl!("The mailbox kept in this browser is now this one."));

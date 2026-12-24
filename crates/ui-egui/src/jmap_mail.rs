@@ -143,6 +143,17 @@ impl MailApp {
     pub(crate) fn jmap_secret_refused(&mut self, account: Id) {
         self.passwords.remove(&account);
         self.jmap_refused.insert(account);
+        // Its server signed the owner in on a page of its own: the way back is there.
+        if self.services.sign_in_again.is_some() && self.dialog.is_none() {
+            let mut ask = crate::dialogs::Question::new(
+                tl!("Sign In Again"),
+                tl!("You are no longer signed in to this mailbox: too much time has passed, or the password was changed. If you are writing a message, choose Not Now and save it first.").to_string(),
+                tl!("Sign In Again"),
+                Value::Null,
+            );
+            ask.cancel = Some(tl!("Not Now").to_string());
+            self.dialog = Some(crate::dialogs::Dialog::Confirm { command: "ui.webSignIn".to_string(), params: json!({}), ask: Box::new(ask) });
+        }
         self.remote_pictures.refusal_heard(account);
     }
 

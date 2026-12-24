@@ -409,6 +409,11 @@ pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
                         pill(ui, app, avatar_h.min(PILL), "assistant", tl!("Assistant"), tip, "ui.assistant");
                         ui.add_space(4.0);
                     }
+                    if app.services.sign_out.is_some() {
+                        let tip = tl!("Leave this mailbox, and clear what this browser kept of it");
+                        pill(ui, app, avatar_h.min(PILL), "signOut", tl!("Sign Out"), tip, "ui.signOut");
+                        ui.add_space(4.0);
+                    }
                     diagnostics_pill(ui, app, avatar_h.min(PILL));
                     ui.add_space(4.0);
                     report_pill(ui, app, avatar_h.min(PILL));

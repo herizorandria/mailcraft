@@ -93,6 +93,7 @@ pub const TABLE: &[(&str, Class)] = &[
     ("mailcraft", Class::Exempt),
     ("cli", Class::Exempt),
     ("web", Class::Exempt),
+    ("webmail", Class::Exempt),
     ("xtask", Class::Exempt),
 ];
 

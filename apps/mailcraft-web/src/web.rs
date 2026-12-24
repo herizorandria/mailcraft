@@ -613,6 +613,13 @@ fn leave_guard(window: &web_sys::Window) {
     guard.forget();
 }
 
+/// The owner leaves on purpose, told what isn't kept: the browser doesn't ask again.
+pub(crate) fn leave_freely() {
+    if let Some(window) = web_sys::window() {
+        window.set_onbeforeunload(None);
+    }
+}
+
 /// Name of the lock the tab that keeps the mailbox holds.
 const LEASE: &str = "mailcraft.mailbox.v1.writer";
 

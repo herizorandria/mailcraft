@@ -1,0 +1,107 @@
+# MailCraft as webmail for a HestiaCP server (docs/hestia.md): the browser app and the program
+# that stands between it and IMAP and SMTP, in one archive to install by hand. Started by hand
+# (Actions, "Build for HestiaCP", Run workflow), or by a change to either part.
+name: Build for HestiaCP
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "apps/mailcraft-webmail/**"
+      - "apps/mailcraft-web/**"
+      - "packaging/hestia/**"
+      - ".github/workflows/hestia.yml"
+
+  pull_request:
+    paths:
+      - "apps/mailcraft-webmail/**"
+      - "packaging/hestia/**"
+      - ".github/workflows/hestia.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hestia-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_NET_RETRY: 10
+
+jobs:
+  web:
+    name: Browser app
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
+        with:
+          toolchain: 1.98.1
+          targets: wasm32-unknown-unknown
+      # The same pinned tools as package.yml's web build.
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: trunk@0.21.14,wasm-bindgen@0.2.129
+      - name: Install wasm-opt
+        run: |
+          url=https://github.com/WebAssembly/binaryen/releases/download/version_123/binaryen-version_123-x86_64-linux.tar.gz
+          curl --proto '=https' --tlsv1.2 -fsSL -o "$RUNNER_TEMP/binaryen.tar.gz" "$url"
+          echo "e959f2170af4c20c552e9de3a0253704d6a9d2766e8fdb88e4d6ac4bae9388fe  $RUNNER_TEMP/binaryen.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/binaryen.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/binaryen-version_123/bin" >>"$GITHUB_PATH"
+      - name: Fetch the crates
+        run: cargo fetch --locked
+      - name: Build
+        env:
+          TRUNK_OFFLINE: "true"
+        run: bash packaging/web/build.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hestia-site
+          path: dist/web
+          if-no-files-found: error
+          retention-days: 1
+
+  package:
+    name: Package (${{ matrix.arch }})
+    needs: web
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, os: ubuntu-24.04 }
+          - { arch: aarch64, os: ubuntu-24.04-arm }
+    env:
+      TARGET: ${{ matrix.arch }}-unknown-linux-musl
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
+        with:
+          toolchain: 1.98.1
+          targets: ${{ matrix.arch }}-unknown-linux-musl
+      # Static, so that it runs on every Debian and Ubuntu HestiaCP does.
+      - name: musl
+        run: .github/scripts/apt-mirrors.sh && sudo apt-get install -y musl-tools
+      - name: Test
+        run: cargo test --locked -p mailcraft-webmail
+      - name: Build
+        run: cargo build --release --locked -p mailcraft-webmail --target "$TARGET"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hestia-site
+          path: dist/web
+      - name: Pack
+        run: bash packaging/hestia/package.sh "target/$TARGET/release/mailcraft-webmail"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mailcraft-hestia-${{ matrix.arch }}
+          path: dist/mailcraft-hestia-*.tar.gz
+          if-no-files-found: error
+          retention-days: 90

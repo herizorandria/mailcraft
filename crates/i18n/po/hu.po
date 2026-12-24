@@ -10477,6 +10477,11 @@ msgid "Leave this account out of this Send/Receive"
 msgstr "A fiók kihagyása a mostani küldésből és fogadásból"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+msgid "Leave this mailbox, and clear what this browser kept of it"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Leaves the original out of your message. Undo puts it back."
@@ -13766,7 +13771,7 @@ msgid "Not Junk"
 msgstr "Nem levélszemét"
 
 #. interface
-#: crates/ui-egui/src/server_sync.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "Not Now"
 msgstr "Most nem"
@@ -19601,8 +19606,8 @@ msgstr "Aláírás"
 msgid "Sign In"
 msgstr "Bejelentkezés"
 
-#. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
+#. command label, interface
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "Újbóli bejelentkezés"
@@ -19612,6 +19617,11 @@ msgstr "Újbóli bejelentkezés"
 #, fuzzy
 msgid "Sign In Again for Automatic Replies"
 msgstr "Automatikus válaszlépések esetén ismét jelentkezzen be"
+
+#. command label, interface
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
+msgid "Sign Out"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
@@ -19794,6 +19804,11 @@ msgid "Sign out everywhere…"
 msgstr "Kijelentkezés mindenhol…"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Sign out of this mailbox? What this browser kept of it is erased. Your mail stays on the server; a draft you haven't sent, and appointments, contacts and tasks you made here, are only in this browser and will be lost."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "Sign with"
@@ -19924,6 +19939,11 @@ msgstr "Bejelentkezés ide: {server}"
 #, fuzzy
 msgid "Signing in with your own identity provider does not use Microsoft's administrator consent flow"
 msgstr "A saját identitásszolgáltatóval való bejelentkezés nem használja a Microsoft rendszergazdai jóváhagyását"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "Signing out asks the owner first."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24681,6 +24701,11 @@ msgstr "Ez egy RSA kulcs, amit MailCraft nem használ önmagában: tartsa GnuPG-
 msgid "This is not somebody else's meeting: a message can't call it off."
 msgstr "Ez nem valaki más találkozója, egy üzenet nem fújhatja le."
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "This is only for MailCraft in the browser, at a server that signed you in."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
@@ -27071,6 +27096,11 @@ msgstr "Elfogadta ezt az értekezletet."
 #, fuzzy
 msgid "You always download this sender's pictures, but the mail server didn't confirm that this message came from them, so it is asked first."
 msgstr "Mindig letölti ennek a feladónak a képeit, de a levelezőszerver nem erősítette meg, hogy ez az üzenet tőle jött, ezért először rákérdezünk."
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+msgid "You are no longer signed in to this mailbox: too much time has passed, or the password was changed. If you are writing a message, choose Not Now and save it first."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs

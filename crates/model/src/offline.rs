@@ -202,6 +202,13 @@ impl OfflineWindow {
         OfflineWindow::with(mb, since)
     }
 
+    /// As [`OfflineWindow::server_copies`], for the JMAP accounts: what a browser's small storage
+    /// may do without, each message coming whole again when it is opened.
+    pub fn jmap_copies(mb: &Mailbox) -> OfflineWindow {
+        let since = mb.accounts.iter().filter(|a| a.kind == AccountKind::Jmap).map(|a| (a.id, Timestamp::MAX)).collect();
+        OfflineWindow::with(mb, since)
+    }
+
     fn with(mb: &Mailbox, since: HashMap<Id, Timestamp>) -> OfflineWindow {
         let imap: HashSet<Id> = mb.accounts.iter().filter(|a| a.kind == AccountKind::Imap && since.contains_key(&a.id)).map(|a| a.id).collect();
         // A folder the server has: by its server id for a Microsoft account, by its path for an

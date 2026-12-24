@@ -123,3 +123,33 @@ fn a_plan_waits_for_the_owner_and_one_left_unanswered_is_a_no() {
     poll(&mut app, &ctx);
     assert_eq!(inspect(&app)["lines"][2]["answer"], false);
 }
+
+#[test]
+fn signing_out_is_there_only_where_a_server_signed_in_and_asks_first() {
+    let (mut app, _) = app(false);
+    assert!(!app.enabled("ui.signOut") && app.execute("ui.signOut", json!({"confirmed": true})).is_err());
+    let left = std::rc::Rc::new(std::cell::Cell::new(0));
+    let seen = left.clone();
+    app.services.sign_out = Some(Box::new(move || seen.set(seen.get() + 1)));
+    assert!(app.enabled("ui.signOut"));
+    let _ = app.run("ui.signOut", json!({}));
+    assert!(matches!(&app.dialog, Some(crate::dialogs::Dialog::Confirm { command, .. }) if command == "ui.signOut"));
+    assert!(app.execute("ui.signOut", json!({})).is_err());
+    assert_eq!(left.get(), 0);
+    app.execute("ui.signOut", json!({"confirmed": true})).unwrap();
+    assert_eq!(left.get(), 1);
+}
+
+#[test]
+fn a_server_that_ended_the_sign_in_is_gone_back_to_by_the_owner() {
+    let (mut app, _) = app(false);
+    app.jmap_secret_refused(1);
+    assert!(app.dialog.is_none(), "elsewhere the window asks for the password itself");
+    let went = std::rc::Rc::new(std::cell::Cell::new(false));
+    let seen = went.clone();
+    app.services.sign_in_again = Some(Box::new(move || seen.set(true)));
+    app.jmap_secret_refused(1);
+    assert!(matches!(&app.dialog, Some(crate::dialogs::Dialog::Confirm { command, .. }) if command == "ui.webSignIn"));
+    app.execute("ui.webSignIn", json!({})).unwrap();
+    assert!(went.get());
+}

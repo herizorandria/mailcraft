@@ -1087,6 +1087,12 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.line_c(&[(16.0, 2.0), (16.0, 7.0)], a);
             pen.line_c(&[(13.5, 4.5), (18.5, 4.5)], a);
         }
+        // Out of a door.
+        "signOut" => {
+            pen.line_c(&[(11.0, 3.0), (3.5, 3.0), (3.5, 17.0), (11.0, 17.0)], c);
+            pen.line_c(&[(8.0, 10.0), (17.0, 10.0)], a);
+            pen.line_c(&[(13.5, 6.5), (17.0, 10.0), (13.5, 13.5)], a);
+        }
         "microphone" => {
             pen.rounded(&[(7.0, 2.5), (13.0, 2.5), (13.0, 11.5), (7.0, 11.5)], true, 3.0, a);
             pen.rounded(&[(4.0, 9.0), (4.0, 14.5), (16.0, 14.5), (16.0, 9.0)], false, 4.0, c);
@@ -1527,6 +1533,7 @@ pub const NAMES: &[&str] = &[
     "help",
     "assistant",
     "microphone",
+    "signOut",
     "report",
     "reportProblem",
     "print",

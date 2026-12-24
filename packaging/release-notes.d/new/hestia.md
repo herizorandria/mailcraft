@@ -1,0 +1,1 @@
+- MailCraft as webmail, a preview: on a HestiaCP server it can take the place of Roundcube, domain by domain. People sign in with the address and password they have, and the browser version reads and sends through the server's own Dovecot and Exim (docs/hestia.md).

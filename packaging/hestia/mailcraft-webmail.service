@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: MailCraft contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+[Unit]
+Description=MailCraft webmail (browser app and its way to IMAP and SMTP)
+Documentation=https://github.com/herizorandria/mailcraft/blob/main/docs/hestia.md
+After=network.target dovecot.service exim4.service
+
+[Service]
+ExecStart=/opt/mailcraft-webmail/bin/mailcraft-webmail --site /opt/mailcraft-webmail/site --listen unix:/run/mailcraft-webmail/web.sock
+User=mailcraft-webmail
+Group=@GROUP@
+RuntimeDirectory=mailcraft-webmail
+RuntimeDirectoryMode=0750
+Restart=on-failure
+RestartSec=2
+
+# It needs its files, its socket and the mail server on this machine, and nothing else.
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+# The passwords of who is signed in are in its memory: no core file, no swap.
+LimitCORE=0
+MemorySwapMax=0
+MemoryMax=1G
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target
