@@ -91,15 +91,16 @@ async fn answer(State(gateway): State<Arc<Gateway>>, asked: Asked) -> Answer<Bod
         Ok(Err(_)) => return into(Response::text(413, "too large")),
         Err(_) => return into(Response::text(408, "too slow")),
     };
-    let headers = head.headers.iter().filter_map(|(k, v)| Some((k.as_str().to_string(), v.to_str().ok()?.to_string()))).collect();
-    let request = Request { method: head.method.to_string(), path, headers, body };
+    let lines = &head.headers;
+    let fields = lines.iter().filter_map(|(k, v)| Some((k.as_str().to_string(), v.to_str().ok()?.to_string()))).collect();
+    let request = Request { method: head.method.to_string(), path, fields, body };
     into(tokio::task::spawn_blocking(move || gateway.handle(&request)).await.unwrap_or_else(|_| Response::text(500, "something went wrong")))
 }
 
 fn into(r: Response) -> Answer<Body> {
     let mut answer = Answer::new(Body::from(r.body));
     *answer.status_mut() = StatusCode::from_u16(r.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    for (name, value) in r.headers {
+    for (name, value) in r.fields {
         if let (Ok(name), Ok(value)) = (HeaderName::from_bytes(name.as_bytes()), HeaderValue::from_str(&value)) {
             answer.headers_mut().append(name, value);
         }

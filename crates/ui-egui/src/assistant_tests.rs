@@ -149,7 +149,7 @@ fn a_server_that_ended_the_sign_in_is_gone_back_to_by_the_owner() {
     let seen = went.clone();
     app.services.sign_in_again = Some(Box::new(move || seen.set(true)));
     app.jmap_secret_refused(1);
-    assert!(matches!(&app.dialog, Some(crate::dialogs::Dialog::Confirm { command, .. }) if command == "ui.signInAgain"));
-    app.execute("ui.signInAgain", json!({})).unwrap();
+    assert!(matches!(&app.dialog, Some(crate::dialogs::Dialog::Confirm { command, .. }) if command == "ui.webSignIn"));
+    app.execute("ui.webSignIn", json!({})).unwrap();
     assert!(went.get());
 }

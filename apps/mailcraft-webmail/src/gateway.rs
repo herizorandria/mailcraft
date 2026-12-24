@@ -25,17 +25,17 @@ pub struct Request {
     pub method: String,
     pub path: String,
     /// Names in lower case.
-    pub headers: Vec<(String, String)>,
+    pub fields: Vec<(String, String)>,
     pub body: Vec<u8>,
 }
 
 impl Request {
-    pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
+    pub fn field(&self, name: &str) -> Option<&str> {
+        self.fields.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
     }
 
     fn cookie(&self, name: &str) -> Option<&str> {
-        let all = self.headers.iter().filter(|(k, _)| k == "cookie").flat_map(|(_, v)| v.split(';'));
+        let all = self.fields.iter().filter(|(k, _)| k == "cookie").flat_map(|(_, v)| v.split(';'));
         all.filter_map(|c| c.trim().split_once('=')).find(|(k, _)| *k == name).map(|(_, v)| v)
     }
 }
@@ -43,7 +43,7 @@ impl Request {
 #[derive(Debug, Default)]
 pub struct Response {
     pub status: u16,
-    pub headers: Vec<(&'static str, String)>,
+    pub fields: Vec<(&'static str, String)>,
     pub body: Vec<u8>,
 }
 
@@ -56,7 +56,7 @@ impl Response {
             ("referrer-policy", "same-origin".into()),
             ("cache-control", "no-store".into()),
         ];
-        Response { status, headers, body: body.into() }
+        Response { status, fields: headers, body: body.into() }
     }
     pub fn text(status: u16, text: &str) -> Response {
         Response::new(status, "text/plain; charset=utf-8", text)
@@ -77,9 +77,9 @@ impl Response {
     }
     pub fn with(mut self, name: &'static str, value: impl Into<String>) -> Response {
         if name == "cache-control" {
-            self.headers.retain(|(k, _)| *k != name);
+            self.fields.retain(|(k, _)| *k != name);
         }
-        self.headers.push((name, value.into()));
+        self.fields.push((name, value.into()));
         self
     }
     fn to(place: &str) -> Response {
@@ -141,7 +141,7 @@ impl Gateway {
     /// The session of a request of the app's: by the page's token, never by a cookie, so that no
     /// other site's page can ask in the owner's name.
     fn signed_in(&self, r: &Request) -> Option<std::sync::Arc<Session>> {
-        let (scheme, token) = r.header("authorization")?.split_once(' ')?;
+        let (scheme, token) = r.field("authorization")?.split_once(' ')?;
         scheme.eq_ignore_ascii_case("bearer").then(|| self.sessions.of_token(token.trim()))?
     }
 
@@ -149,7 +149,7 @@ impl Gateway {
         let Some(f) = self.site.files.get(name) else { return Response::text(404, "nothing here") };
         // (Each name holds its content's digest, but the fonts' and licences'.)
         let answer = |body: &[u8]| Response::new(200, f.kind, body).with("cache-control", "public, max-age=604800").with("vary", "accept-encoding");
-        let takes = r.header("accept-encoding").is_some_and(|v| v.split(',').any(|c| c.trim().split(';').next() == Some("gzip")));
+        let takes = r.field("accept-encoding").is_some_and(|v| v.split(',').any(|c| c.trim().split(';').next() == Some("gzip")));
         match &f.gzip {
             Some(z) if takes => answer(z).with("content-encoding", "gzip"),
             _ => answer(&f.whole),
@@ -166,7 +166,7 @@ impl Gateway {
 
     fn sign_in(&self, r: &Request) -> Response {
         // A form of this very site's: a browser says where one comes from.
-        if r.header("origin").is_none_or(|o| Some(o.to_string()) != origin(r)) {
+        if r.field("origin").is_none_or(|o| Some(o.to_string()) != origin(r)) {
             return Response::text(403, "the form must come from this site");
         }
         let form = form(&r.body);
@@ -179,7 +179,7 @@ impl Gateway {
             return again(401, No::Wrong);
         }
         // (nginx says who asks; it is the only one that reaches this port. Without it, all count as one.)
-        let from = r.header("x-real-ip").unwrap_or("?").chars().take(64).collect::<String>();
+        let from = r.field("x-real-ip").unwrap_or("?").chars().take(64).collect::<String>();
         if !self.sessions.may_try(&from, &email) {
             return again(429, No::TooMany);
         }
@@ -218,7 +218,7 @@ impl Gateway {
             ("POST", "/jmap/api") => api::call(&mut desk, s, self.smtp, &r.body),
             ("POST", "/jmap/upload/a/") => match desk.keep(&r.body) {
                 Some(id) => {
-                    let kind = r.header("content-type").unwrap_or("application/octet-stream");
+                    let kind = r.field("content-type").unwrap_or("application/octet-stream");
                     Response::json(201, &json!({"accountId": api::ACCOUNT, "blobId": id, "type": kind, "size": r.body.len()}))
                 }
                 None => Response::problem(413, "urn:ietf:params:jmap:error:limit", "too large"),
@@ -241,14 +241,14 @@ impl Gateway {
 /// This site's own origin, as the browser sees it. TLS ends before the gateway, and a cookie it
 /// sets is for HTTPS alone; a browser takes loopback for as good, for trying it.
 fn origin(r: &Request) -> Option<String> {
-    let host = r.header("host").filter(|h| !h.is_empty() && h.len() <= 260 && h.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c)))?;
+    let host = r.field("host").filter(|h| !h.is_empty() && h.len() <= 260 && h.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c)))?;
     let name = host.rsplit_once(':').map_or(host, |(n, _)| n);
     let scheme = if matches!(name, "localhost" | "127.0.0.1") { "http" } else { "https" };
     Some(format!("{scheme}://{host}"))
 }
 
 fn french(r: &Request) -> bool {
-    r.header("accept-language").is_some_and(|l| l.trim_start().to_ascii_lowercase().starts_with("fr"))
+    r.field("accept-language").is_some_and(|l| l.trim_start().to_ascii_lowercase().starts_with("fr"))
 }
 
 /// `application/x-www-form-urlencoded`.

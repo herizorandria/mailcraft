@@ -833,7 +833,7 @@ const NEVER: &[&str] = &[
     "ui.assistant",
     // Leaving the server that serves the page: the owner's own click.
     "ui.signOut",
-    "ui.signInAgain",
+    "ui.webSignIn",
     // The redacted log tail, and the clipboard overwritten with it.
     "ui.copyDiagnostics",
     // Only the owner may configure an OAuth registration; an agent has no route to its

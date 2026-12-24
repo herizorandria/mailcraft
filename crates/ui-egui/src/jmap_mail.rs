@@ -152,7 +152,7 @@ impl MailApp {
                 Value::Null,
             );
             ask.cancel = Some(tl!("Not Now").to_string());
-            self.dialog = Some(crate::dialogs::Dialog::Confirm { command: "ui.signInAgain".to_string(), params: json!({}), ask: Box::new(ask) });
+            self.dialog = Some(crate::dialogs::Dialog::Confirm { command: "ui.webSignIn".to_string(), params: json!({}), ask: Box::new(ask) });
         }
         self.remote_pictures.refusal_heard(account);
     }

@@ -2225,7 +2225,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r#"{"confirmed"?: true} — in a browser, at a server that signed the owner in: leave it, and clear what this browser kept of the mailbox; asks first. The owner's own click only, never an agent's"#,
     ),
     (
-        "ui.signInAgain",
+        "ui.webSignIn",
         "Sign In Again",
         "File",
         r#"{} — in a browser, at a server that signed the owner in and has since ended it: its sign-in page. What this browser keeps of the mailbox stays. The owner's own click only, never an agent's"#,
@@ -3347,7 +3347,7 @@ impl MailApp {
             }
             None if id == "ui.assistant" => self.services.assistant.is_some(),
             None if id == "ui.signOut" => self.services.sign_out.is_some(),
-            None if id == "ui.signInAgain" => self.services.sign_in_again.is_some(),
+            None if id == "ui.webSignIn" => self.services.sign_in_again.is_some(),
             None if id == "ui.openDataFolder" => self.services.data_folder.is_some() && !self.data_removed,
             None if id == "ui.replaceStoredMailbox" => opening::replace_refused(self).is_none(),
             None if id == "ui.downloadStoredMailbox" => opening::download_refused(self).is_none(),
@@ -4281,7 +4281,7 @@ impl MailApp {
                 Ok(json!({}))
             }
             "ui.assistant" => assistant::command(self, p),
-            "ui.signInAgain" => match &self.services.sign_in_again {
+            "ui.webSignIn" => match &self.services.sign_in_again {
                 None => Err(tl!("This is only for MailCraft in the browser, at a server that signed you in.").into()),
                 Some(open) => {
                     open();

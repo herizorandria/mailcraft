@@ -26,11 +26,11 @@ fn alone() -> Gateway {
 pub fn ask(method: &str, path: &str, headers: &[(&str, &str)], body: &[u8]) -> Request {
     let mut all = vec![("host".to_string(), "webmail.example.org".to_string())];
     all.extend(headers.iter().map(|(k, v)| (k.to_string(), v.to_string())));
-    Request { method: method.into(), path: path.into(), headers: all, body: body.to_vec() }
+    Request { method: method.into(), path: path.into(), fields: all, body: body.to_vec() }
 }
 
 pub fn header<'a>(r: &'a Response, name: &str) -> Option<&'a str> {
-    r.headers.iter().find(|(k, _)| *k == name).map(|(_, v)| v.as_str())
+    r.fields.iter().find(|(k, _)| *k == name).map(|(_, v)| v.as_str())
 }
 
 const HERE: (&str, &str) = ("origin", "https://webmail.example.org");
