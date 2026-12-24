@@ -37,6 +37,7 @@ pub fn tools() -> Value {
         .filter(|t| t["name"].as_str().is_some_and(is_tool))
         .map(|t| json!({"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["inputSchema"]}}))
         .chain(crate::organize::definitions())
+        .chain(crate::day::definitions())
         .collect()
 }
 

@@ -154,6 +154,7 @@ const SAFE: &[&str] = &[
     "mail.get",
     "mail.list",
     "mail.digest",
+    "mail.unanswered",
     "mail.delete",
     "mail.archive",
     "mail.move",

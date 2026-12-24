@@ -6436,7 +6436,7 @@ msgstr "下書き"
 
 #. interface
 #: crates/ui-egui/src/assistant.rs
-msgid "Draft a reply to this message"
+msgid "Draft a reply to this message, in my style"
 msgstr ""
 
 #. interface
@@ -7717,6 +7717,11 @@ msgstr "フォローアップ。"
 msgid "Follow up. Due {date}"
 msgstr "フォローアップ。期限: {date}"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Follow-ups"
+msgstr ""
+
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
@@ -8223,6 +8228,11 @@ msgstr "GitHub のページが開きました。内容を確認して送信し�
 #, fuzzy
 msgid "Give it a title first"
 msgstr "先にタイトルを付けてください"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Give me my morning summary: what is urgent, my meetings, my tasks, and who is waiting for whom."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -10661,6 +10671,11 @@ msgid "List Senders and Dates"
 msgstr ""
 
 #. command label
+#: crates/engine/src/cmd/mail.rs
+msgid "List Sent Mail Without an Answer"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy
 msgid "List Tasks"
@@ -10761,6 +10776,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/assistant.rs
 msgid "Looking at who fills the folder"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Looking at your day"
 msgstr ""
 
 #. interface
@@ -12621,6 +12641,11 @@ msgstr "自分のアドレスが宛先または CC に含まれている"
 #, fuzzy
 msgid "My address isn't in To"
 msgstr "自分のアドレスが宛先に含まれていない"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "My morning"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -16290,6 +16315,11 @@ msgid "Read again for each new message. If unavailable, the usual signature is u
 msgstr "新しいメッセージのたびに読み込み直します。読み込めないときは、通常の署名が使われます。"
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Read answers aloud"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Read on top"
@@ -16345,6 +16375,11 @@ msgstr ""
 #, fuzzy
 msgid "Reading accounts from GNOME…"
 msgstr "GNOME からアカウントを読み取り中…"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Reading how you write"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
@@ -20221,6 +20256,16 @@ msgstr "仕分け"
 msgid "Sort by"
 msgstr "並べ替え"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Sort my new mail into Urgent, To Answer and Later."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Sort new mail"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
 #, fuzzy
@@ -20461,6 +20506,11 @@ msgid "Stop processing more rules"
 msgstr "これ以上のルールの処理を中止"
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Stop reading answers aloud"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Stop this Send/Receive; what has arrived stays"
@@ -20632,11 +20682,6 @@ msgstr "受信者を提案"
 #, fuzzy
 msgid "Suggestions"
 msgstr "修正候補"
-
-#. interface
-#: crates/ui-egui/src/assistant.rs
-msgid "Summarise my unread mail"
-msgstr ""
 
 #. date and time, name
 #: crates/i18n/src/date.rs crates/time/src/lib.rs
@@ -26756,6 +26801,11 @@ msgstr "オンラインで開催するかどうかは、開催者が決めます
 msgid "Which keys your GnuPG trusts fully, last read: {when}. It is read again when MailCraft comes back to the front, and by Refresh."
 msgstr "GnuPG が完全に信頼する鍵 (最終読み取り: {when})。MailCraft が前面に戻ったときと、「再読み込み」で再度読み取ります。"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Which of my sent messages have had no answer?"
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -26948,6 +26998,11 @@ msgstr "作成"
 #, fuzzy
 msgid "Write a Note with the Response…"
 msgstr "返答にメモを添える…"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Write a friendly reminder to those who haven't answered me"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs

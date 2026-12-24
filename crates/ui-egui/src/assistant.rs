@@ -57,11 +57,21 @@ pub trait Recording {
     fn finish(self: Box<Self>) -> Receiver<Option<Vec<u8>>>;
 }
 
+/// An answer being read aloud; dropped, it stops.
+pub trait Speaking {
+    fn going(&mut self) -> bool;
+}
+
+/// Read a text aloud in a language (`fr`); `None` when it can't be.
+pub type SpeakFn = dyn Fn(&str, &str) -> Option<Box<dyn Speaking>>;
+
 /// What the host does for the assistant. Each call returns at once.
 pub struct Host {
     pub run: Box<dyn Fn(Job)>,
     /// Listen to the microphone; absent where the host has none.
     pub record: Option<Box<dyn Fn() -> Box<dyn Recording>>>,
+    /// Read an answer aloud, by the system's own voice; absent where it has none.
+    pub speak: Option<Box<SpeakFn>>,
     /// The models a provider has.
     pub models: Box<dyn Fn(Endpoint) -> Receiver<Result<Vec<String>, Failure>>>,
 }
@@ -130,6 +140,8 @@ pub(crate) struct State {
     show_key: bool,
     models: Option<Receiver<Result<Vec<String>, Failure>>>,
     checked: Option<Result<Vec<String>, String>>,
+    /// The answer being read aloud.
+    voice: Option<Box<dyn Speaking>>,
     focus: bool,
     follow: bool,
 }
@@ -181,6 +193,8 @@ fn step_label(app: &MailApp, id: &str) -> String {
         "list_commands" => tl!("Looking for a command").into(),
         "survey_folder" => tl!("Looking at who fills the folder").into(),
         "organize" => tl!("Preparing a plan").into(),
+        "my_day" => tl!("Looking at your day").into(),
+        "my_writing" => tl!("Reading how you write").into(),
         "batch" => tl!("Running several commands").into(),
         "compose.set" | "compose.type" => tl!("Writing the message").into(),
         "mail.list" => tl!("Searching the messages").into(),
@@ -232,6 +246,7 @@ pub(crate) fn command(app: &mut MailApp, p: &Value) -> Result<Value, String> {
         app.assistant.open = open;
         app.assistant.focus = open;
         if !open {
+            app.assistant.voice = None;
             app.assistant.mic = None;
             app.assistant.setup = false;
         }
@@ -294,7 +309,22 @@ fn answer(app: &mut MailApp, yes: bool) {
     }
 }
 
+/// Read the last answer aloud, when the owner has that on.
+fn say_last(app: &mut MailApp) {
+    app.assistant.voice = None;
+    let Some(speak) = app.services.assistant.as_ref().and_then(|h| h.speak.as_ref()).filter(|_| app.ui.assistant.speak) else { return };
+    // (Named in the language they speak, or else the window's.)
+    let language = match app.ui.assistant.language.as_str() {
+        "" => app.session.interface_language.code(),
+        language => language,
+    };
+    if let Some(Line::Reply(text)) = app.assistant.lines.last() {
+        app.assistant.voice = speak(text, language);
+    }
+}
+
 fn stop(app: &mut MailApp) {
+    app.assistant.voice = None;
     if let Some(running) = &app.assistant.running {
         running.stop.store(true, Ordering::Relaxed);
     }
@@ -316,6 +346,7 @@ fn ask(app: &mut MailApp, said: Said) -> Result<(), String> {
         app.assistant.setup = true;
         return Err(tl!("Set the assistant up first.").into());
     }
+    app.assistant.voice = None;
     let context = context(app);
     let writing = app.session.all_composing().map(|c| c.id).collect();
     let Some(host) = &app.services.assistant else { return Err(tl!("The assistant needs the desktop app.").into()) };
@@ -406,6 +437,7 @@ pub(crate) fn poll(app: &mut MailApp, ctx: &egui::Context) {
                 }
                 Ok(Event::Reply(text)) => {
                     app.assistant.push(Line::Reply(text));
+                    say_last(app);
                     over = true;
                 }
                 Ok(Event::Failed(why)) => {
@@ -513,10 +545,21 @@ fn heading(app: &mut MailApp, ui: &mut Ui) {
                     app.assistant.setup = !app.assistant.setup;
                     app.assistant.draft = None;
                 }
+                if app.services.assistant.as_ref().is_some_and(|h| h.speak.is_some()) {
+                    let on = app.ui.assistant.speak;
+                    let (icon, tip) = if on { ("speaker", tl!("Stop reading answers aloud")) } else { ("speakerOff", tl!("Read answers aloud")) };
+                    let r = icon_button(ui, icon, tip, 16.0, true);
+                    app.hit.add("assistantSpeak", 0, r.rect);
+                    if r.clicked() {
+                        app.ui.assistant.speak = !on;
+                        say_last(app);
+                    }
+                }
                 let some = !app.assistant.lines.is_empty() && !app.assistant.busy();
                 if icon_button(ui, "new", tl!("New Conversation"), 16.0, some).clicked() && some {
                     app.assistant.lines.clear();
                     app.assistant.history = Default::default();
+                    app.assistant.voice = None;
                     app.assistant.focus = true;
                 }
             }
@@ -527,13 +570,42 @@ fn heading(app: &mut MailApp, ui: &mut Ui) {
 /// Requests to start from, which show what can be asked.
 fn examples() -> [&'static str; 6] {
     [
-        tl!("Summarise my unread mail"),
         tl!("Tidy my inbox into a few folders"),
         tl!("Archive the mail older than six months"),
-        tl!("Draft a reply to this message"),
+        tl!("Draft a reply to this message, in my style"),
         tl!("What is on my calendar this week?"),
         tl!("Remind me on Friday to call the bank"),
+        tl!("Write a friendly reminder to those who haven't answered me"),
     ]
+}
+
+/// The daily requests, one click each: what the button says, and what is asked.
+fn daily() -> [(&'static str, &'static str); 3] {
+    [
+        (tl!("My morning"), tl!("Give me my morning summary: what is urgent, my meetings, my tasks, and who is waiting for whom.")),
+        (tl!("Sort new mail"), tl!("Sort my new mail into Urgent, To Answer and Later.")),
+        (tl!("Follow-ups"), tl!("Which of my sent messages have had no answer?")),
+    ]
+}
+
+/// The row of the daily requests. It is asked at once: none of them sends or moves anything.
+fn daily_row(app: &mut MailApp, ui: &mut Ui) {
+    let ready = !app.assistant.busy() && app.assistant.mic.is_none();
+    let mut asked = None;
+    ui.horizontal_wrapped(|ui| {
+        for (n, (label, text)) in daily().into_iter().enumerate() {
+            let r = ui.add_enabled_ui(ready, |ui| plain_button(ui, label)).inner.on_hover_text(text);
+            app.hit.add("assistantDaily", n as u64, r.rect);
+            if r.clicked() {
+                asked = Some(text);
+            }
+        }
+    });
+    if let Some(text) = asked
+        && let Err(e) = ask(app, Said::Text(text.to_string()))
+    {
+        app.assistant.push(Line::Problem(e));
+    }
 }
 
 fn conversation(app: &mut MailApp, ui: &mut Ui) {
@@ -643,6 +715,8 @@ fn conversation(app: &mut MailApp, ui: &mut Ui) {
 }
 
 fn input(app: &mut MailApp, ui: &mut Ui) {
+    ui.add_space(6.0);
+    daily_row(app, ui);
     let t = Tokens::get(ui.ctx());
     ui.add_space(8.0);
     if let Some(Mic::On(r)) = &app.assistant.mic {

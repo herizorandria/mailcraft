@@ -102,7 +102,7 @@ pub fn definitions() -> [Value; 2] {
     ]
 }
 
-fn run(window: &mut dyn Backend, command: &str, params: Value) -> Result<Value, String> {
+pub(crate) fn run(window: &mut dyn Backend, command: &str, params: Value) -> Result<Value, String> {
     window.call("engine.execute", json!({"command": command, "params": params}))
 }
 

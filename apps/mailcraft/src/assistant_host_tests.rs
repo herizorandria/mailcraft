@@ -52,7 +52,7 @@ fn a_spoken_request_is_written_down_and_runs_as_an_agents() {
         {"id": "1", "type": "function", "function": {"name": "execute", "arguments": "{\"command\":\"tasks.new\",\"params\":{\"title\":\"x\"}}"}}]}}]});
     let done = json!({"choices": [{"message": {"content": "Fait."}}]});
     let (base, served) = provider(vec![(200, json!({"text": "Ajoute une tâche"}).to_string()), (200, call.to_string()), (200, done.to_string())]);
-    let config = Config { enabled: true, base, model: "m".into(), voice_model: "w".into(), language: "fr".into() };
+    let config = Config { enabled: true, base, model: "m".into(), voice_model: "w".into(), language: "fr".into(), speak: false };
     let (requests_tx, requests) = channel::<ControlRequest>();
     let (events_tx, events) = channel();
     // The window: it answers the one request, which says it is an agent's, allowed nothing.

@@ -6070,8 +6070,8 @@ msgstr "Brouillon"
 
 #. interface
 #: crates/ui-egui/src/assistant.rs
-msgid "Draft a reply to this message"
-msgstr "Prépare une réponse à ce message"
+msgid "Draft a reply to this message, in my style"
+msgstr "Prépare une réponse à ce message, dans mon style"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -7323,6 +7323,11 @@ msgstr "Suivi."
 msgid "Follow up. Due {date}"
 msgstr "Suivi. Échéance : {date}"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Follow-ups"
+msgstr "Relances"
+
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
 msgid "Font"
@@ -7819,6 +7824,11 @@ msgstr "La page de GitHub est ouverte : vérifiez-la, puis envoyez. MailCraft n'
 #, fuzzy
 msgid "Give it a title first"
 msgstr "Donnez-lui d'abord un titre"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Give me my morning summary: what is urgent, my meetings, my tasks, and who is waiting for whom."
+msgstr "Fais-moi le résumé du matin : ce qui est urgent, mes rendez-vous, mes tâches, et qui attend une réponse de qui."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -10223,6 +10233,11 @@ msgid "List Senders and Dates"
 msgstr "Lister expéditeurs et dates"
 
 #. command label
+#: crates/engine/src/cmd/mail.rs
+msgid "List Sent Mail Without an Answer"
+msgstr "Lister les messages envoyés sans réponse"
+
+#. command label
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy
 msgid "List Tasks"
@@ -10324,6 +10339,11 @@ msgstr "Consultation des tâches"
 #: crates/ui-egui/src/assistant.rs
 msgid "Looking at who fills the folder"
 msgstr "Analyse des expéditeurs du dossier"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Looking at your day"
+msgstr "Regarde votre journée"
 
 #. interface
 #: crates/ui-egui/src/assistant.rs
@@ -12164,6 +12184,11 @@ msgstr "Mon adresse est dans À ou Cc"
 #, fuzzy
 msgid "My address isn't in To"
 msgstr "Mon adresse n'est pas dans À"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "My morning"
+msgstr "Ma matinée"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -15788,6 +15813,11 @@ msgid "Read again for each new message. If unavailable, the usual signature is u
 msgstr "Relu pour chaque nouveau message. S'il est indisponible, la signature habituelle est utilisée."
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Read answers aloud"
+msgstr "Lire les réponses à voix haute"
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Read on top"
@@ -15841,6 +15871,11 @@ msgstr "Lecture d'un message"
 #, fuzzy
 msgid "Reading accounts from GNOME…"
 msgstr "Lire des comptes depuis GNOME…"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Reading how you write"
+msgstr "Lit votre façon d'écrire"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
@@ -19661,6 +19696,16 @@ msgstr "Trier"
 msgid "Sort by"
 msgstr "Trier par"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Sort my new mail into Urgent, To Answer and Later."
+msgstr "Trie mes nouveaux mails en Urgent, À répondre et Plus tard."
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Sort new mail"
+msgstr "Trier les nouveaux mails"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
 #, fuzzy
@@ -19900,6 +19945,11 @@ msgid "Stop processing more rules"
 msgstr "Ne plus traiter d'autres règles"
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Stop reading answers aloud"
+msgstr "Ne plus lire les réponses à voix haute"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Stop this Send/Receive; what has arrived stays"
@@ -20070,11 +20120,6 @@ msgstr "Suggérer des destinataires"
 #, fuzzy
 msgid "Suggestions"
 msgstr "Suggestions"
-
-#. interface
-#: crates/ui-egui/src/assistant.rs
-msgid "Summarise my unread mail"
-msgstr "Résume mes mails non lus"
 
 #. date and time, name
 #: crates/i18n/src/date.rs crates/time/src/lib.rs
@@ -26187,6 +26232,11 @@ msgstr "C'est à son organisateur de décider si elle a lieu en ligne."
 msgid "Which keys your GnuPG trusts fully, last read: {when}. It is read again when MailCraft comes back to the front, and by Refresh."
 msgstr "Les clés auxquelles votre GnuPG fait entièrement confiance, lues pour la dernière fois : {when}. Elles sont relues quand MailCraft revient au premier plan, et par Actualiser."
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Which of my sent messages have had no answer?"
+msgstr "Lesquels de mes messages envoyés sont restés sans réponse ?"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 msgid "Who has answered, and how"
@@ -26376,6 +26426,11 @@ msgstr "Écrire"
 #, fuzzy
 msgid "Write a Note with the Response…"
 msgstr "Écrire une note avec la réponse…"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Write a friendly reminder to those who haven't answered me"
+msgstr "Écris un rappel aimable à ceux qui ne m'ont pas répondu"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -34121,6 +34176,12 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#~ msgid "Draft a reply to this message"
+#~ msgstr "Prépare une réponse à ce message"
+
+#~ msgid "Summarise my unread mail"
+#~ msgstr "Résume mes mails non lus"
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

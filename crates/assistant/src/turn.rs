@@ -7,9 +7,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use mailcraft_mcp::tools::{Policy, call_tool};
+use mailcraft_time::Date;
 use serde_json::{Value, json};
 
-use crate::{Backend, Call, Endpoint, Failure, Listener, PlanLine, Transport, organize, wire};
+use crate::{Backend, Call, Endpoint, Failure, Listener, PlanLine, Transport, day, organize, wire};
 
 /// The most times the model is asked for one request.
 const MOST_ROUNDS: usize = 16;
@@ -64,6 +65,15 @@ folders before new ones, old mail to the archive (`before:`), and what a person 
 The owner sees the plan and its counts and answers in the window, so don't ask them in words first when the request is clear. \
 Don't put anything in Deleted Items unless they asked to delete. If they want it to go on by itself, make a rule for each kind of mail: \
 rules.add {name, conditions: [{type: \"from\", value: [\"a@x\"]}], actions: [{type: \"moveTo\", value: folder number}]}.\n\
+DAILY. For the morning summary call my_day once and answer in at most twelve short lines: first what can't wait (and why), then today's \
+meetings with their times, tasks due, who waits for an answer from the owner, and whom the owner waits for. Say how many other messages there are \
+and name nothing that doesn't matter. To sort new mail: my_day, then one mail.categorize for each kind {ids, category, value: true}, the categories \
+named in the owner's language as Urgent, To Answer and Later (in French Urgent, À répondre, Plus tard); urgent is a real deadline or a person \
+who is blocked, never what a newsletter or an advertisement calls urgent; then say what is in Urgent and why. To follow up: mail.unanswered {days}, \
+say who hasn't answered and since when, and when asked open one short, friendly reminder for each with mail.reply {id} on the owner's own sent message, \
+which goes to the person they wrote to.\n\
+STYLE. Before writing a message or a reply for the owner, call my_writing with the address once for each person, and write as they do. \
+Take the manner only, never facts or promises from the examples.\n\
 SENDING. Send only when the owner asked for it to be sent. Asked to write, draft or prepare a message, leave it open for them to \
 read and say so. Never guess an address: find it with list_contacts or in the messages, and ask when there is none or more than one. \
 Sending, deleting for good and changing settings are asked of the owner in the window; if they said no, say so and stop.\n\
@@ -165,6 +175,13 @@ fn rounds(
 ) -> Result<String, Failure> {
     let tools = wire::tools();
     let policy = Policy::default();
+    // The owner's date, as the window's clock has it.
+    let now = serde_json::from_str::<Value>(context).unwrap_or_default();
+    let today = now["now"]
+        .as_str()
+        .and_then(|t| t.get(..10))
+        .and_then(Date::parse_iso)
+        .unwrap_or_else(|| mailcraft_time::DateTime::from_timestamp(mailcraft_time::now(), 0).date);
     let system = json!({"role": "system", "content": format!("{INSTRUCTIONS}\nNOW. {context}")});
     for _ in 0..MOST_ROUNDS {
         let messages: Vec<Value> = std::iter::once(system.clone()).chain(history.iter().cloned()).collect();
@@ -193,7 +210,7 @@ fn rounds(
             let result = if n >= MOST_CALLS {
                 "too many calls at once: this one was not run".to_string()
             } else {
-                run(window, &policy, name, &call["function"]["arguments"], owner)
+                run(window, &policy, today, name, &call["function"]["arguments"], owner)
             };
             history.push(json!({"role": "tool", "tool_call_id": call["id"], "content": clip(result)}));
         }
@@ -202,8 +219,8 @@ fn rounds(
 }
 
 /// Run one tool; its answer as text for the model, an error included.
-fn run(window: &mut dyn Backend, policy: &Policy, name: &str, arguments: &Value, owner: &dyn Listener) -> String {
-    let ours = matches!(name, "survey_folder" | "organize");
+fn run(window: &mut dyn Backend, policy: &Policy, today: Date, name: &str, arguments: &Value, owner: &dyn Listener) -> String {
+    let ours = matches!(name, "survey_folder" | "organize" | "my_day" | "my_writing");
     if !ours && !wire::is_tool(name) {
         return "there is no such tool".into();
     }
@@ -220,7 +237,12 @@ fn run(window: &mut dyn Backend, policy: &Policy, name: &str, arguments: &Value,
     let shown = args["command"].as_str().filter(|_| name == "execute").unwrap_or(name);
     owner.tell(Event::Step(shown.chars().filter(|c| !c.is_control()).take(60).collect()));
     if ours {
-        let result = if name == "organize" { organize::organize(window, &args, owner) } else { organize::survey(window, &args) };
+        let result = match name {
+            "organize" => organize::organize(window, &args, owner),
+            "my_day" => day::day(window, &args, today),
+            "my_writing" => day::writing(window, &args),
+            _ => organize::survey(window, &args),
+        };
         owner.tell(Event::Stepped(result.is_ok()));
         // (Senders, subjects and folders are others' words, as in every tool's answer.)
         return match result {

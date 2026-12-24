@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use mailcraft_assistant::{Answer, Backend, Call, Event, Failure, Listener, PlanLine, Secret, Transport, audio, take_turn, turn};
 use mailcraft_net::https;
 use mailcraft_ui_egui::ControlRequest;
-use mailcraft_ui_egui::assistant::{Host, Job, Recording, Said};
+use mailcraft_ui_egui::assistant::{Host, Job, Recording, Said, SpeakFn};
 use serde_json::Value;
 
 /// The most of an answer that is read.
@@ -33,6 +33,7 @@ pub fn host(ctx: &egui::Context) -> Host {
             }
         }),
         record: Some(Box::new(move || Box::new(Microphone::start(&record_ctx)))),
+        speak: super::speech::can().then(|| Box::new(super::speech::say) as Box<SpeakFn>),
         models: Box::new(move |to| super::background(&models_ctx, "assistant models", move || turn::models(&Net, &to))),
     }
 }

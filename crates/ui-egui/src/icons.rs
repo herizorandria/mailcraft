@@ -1087,6 +1087,17 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.line_c(&[(16.0, 2.0), (16.0, 7.0)], a);
             pen.line_c(&[(13.5, 4.5), (18.5, 4.5)], a);
         }
+        // A loudspeaker: with its sound, or crossed out.
+        "speaker" | "speakerOff" => {
+            pen.line_c(&[(3.0, 7.5), (6.0, 7.5), (10.0, 4.0), (10.0, 16.0), (6.0, 12.5), (3.0, 12.5), (3.0, 7.5)], c);
+            if name == "speaker" {
+                pen.line_c(&[(12.5, 7.5), (13.6, 10.0), (12.5, 12.5)], a);
+                pen.line_c(&[(15.0, 5.0), (17.0, 10.0), (15.0, 15.0)], a);
+            } else {
+                pen.line_c(&[(13.0, 8.0), (17.0, 12.0)], a);
+                pen.line_c(&[(17.0, 8.0), (13.0, 12.0)], a);
+            }
+        }
         // Out of a door.
         "signOut" => {
             pen.line_c(&[(11.0, 3.0), (3.5, 3.0), (3.5, 17.0), (11.0, 17.0)], c);
@@ -1533,6 +1544,8 @@ pub const NAMES: &[&str] = &[
     "help",
     "assistant",
     "microphone",
+    "speaker",
+    "speakerOff",
     "signOut",
     "report",
     "reportProblem",

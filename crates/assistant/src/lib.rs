@@ -16,6 +16,7 @@
 
 pub mod audio;
 pub mod config;
+pub mod day;
 pub mod organize;
 pub mod turn;
 pub mod wire;

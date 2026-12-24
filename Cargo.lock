@@ -3836,6 +3836,7 @@ dependencies = [
  "mailcraft-engine",
  "mailcraft-mcp",
  "mailcraft-model",
+ "mailcraft-time",
  "serde",
  "serde_json",
 ]

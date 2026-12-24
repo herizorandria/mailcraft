@@ -122,7 +122,7 @@ fn tools_it_is_not_given_and_bad_arguments_run_nothing() {
         assert!(!wire::is_tool(name));
     }
     let names: Vec<String> = wire::tools().as_array().unwrap().iter().map(|t| t["function"]["name"].as_str().unwrap().to_string()).collect();
-    assert_eq!(names.len(), 12, "{names:?}");
+    assert_eq!(names.len(), 14, "{names:?}");
     let bad = ok(json!({"choices": [{"message": {"tool_calls": [
         {"id": "a", "function": {"name": "open_mailbox", "arguments": "{\"sample\":true}"}},
         {"id": "b", "function": {"name": "execute", "arguments": "[1"}},
@@ -338,4 +338,58 @@ fn many_messages_named_one_by_one_are_refused() {
     let (_, heard) = turn(&p, &mut w, &mut Vec::new(), "x");
     assert_eq!(heard.iter().filter(|e| **e == Event::Stepped(false)).count(), 2);
     assert_eq!(listed(&mut w, "inbox", "").len(), before);
+}
+
+#[test]
+fn the_day_is_read_in_one_call() {
+    let mut w = window();
+    let account = w.session.mailbox.accounts[0].id;
+    let me = w.session.mailbox.accounts[0].email.clone();
+    let folder = |w: &Headless, k| w.session.mailbox.folder_of_kind(account, k).unwrap();
+    let (inbox, sent) = (folder(&w, mailcraft_model::FolderKind::Inbox), folder(&w, mailcraft_model::FolderKind::Sent));
+    let now = w.session.now();
+    let ada = mailcraft_model::Address::new("Rado", "rado@shop.example");
+    let mine = mailcraft_model::Address::new("", me);
+    let base = mailcraft_model::Message { account, date: now - 3600, received: now - 3600, ..Default::default() };
+    let text = |t: &str| mailcraft_model::Body { text: t.into(), html: None };
+    let new = mailcraft_model::Message {
+        folder: inbox,
+        from: ada.clone(),
+        to: vec![mine.clone()],
+        subject: "Livraison bloquée".into(),
+        body: text("Le camion attend."),
+        ..base.clone()
+    };
+    w.session.mailbox.add_message(new).unwrap();
+    let asked = mailcraft_model::Message {
+        folder: sent,
+        from: mine,
+        to: vec![ada],
+        subject: "Devis".into(),
+        message_id: "q1".into(),
+        date: now - 6 * 86_400,
+        received: 0,
+        body: text("Salut Rado,\nTu as pu regarder le devis ?\nMerci !\n\n-----Original Message-----\nSECRET"),
+        ..base
+    };
+    w.session.mailbox.add_message(asked).unwrap();
+    let today = mailcraft_time::DateTime::from_timestamp(now, 0).date;
+
+    let day = day::day(&mut w, &json!({}), today).unwrap();
+    assert!(day.get("couldNotRead").is_none(), "{day}");
+    let mail = day["newMail"]["messages"].as_array().unwrap();
+    let one = mail.iter().find(|m| m["subject"] == "Livraison bloquée").unwrap_or_else(|| panic!("{day}"));
+    assert_eq!((one["begins"].as_str(), one["read"].as_bool()), (Some("Le camion attend."), Some(false)));
+    assert!(day["unanswered"]["messages"].as_array().unwrap().iter().any(|m| m["subject"] == "Devis"), "{day}");
+    assert!(day["events"].is_array() && day["tasksOverdue"].is_array() && day["tasksToday"].is_array());
+
+    let how = day::writing(&mut w, &json!({"to": "rado@shop.example"})).unwrap();
+    assert_eq!(how["toThisPerson"], 1);
+    let first = how["examples"][0]["body"].as_str().unwrap();
+    assert!(first.starts_with("Salut Rado,\nTu as pu") && !first.contains("SECRET"), "{first}");
+    // To somebody new, or with something that isn't an address: how the owner writes to anybody.
+    for to in ["new@shop.example", "x\" or is:read", ""] {
+        let how = day::writing(&mut w, &json!({"to": to})).unwrap();
+        assert!(how["toThisPerson"] == 0 && !how["examples"].as_array().unwrap().is_empty(), "{to}");
+    }
 }
