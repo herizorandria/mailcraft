@@ -1,6 +1,6 @@
 # MailCraft as webmail for a HestiaCP server (docs/hestia.md): the browser app and the program
 # that stands between it and IMAP and SMTP, in one archive to install by hand. Started by hand
-# (Actions, "Build for HestiaCP", Run workflow), or by a change to either part on main.
+# (Actions, "Build for HestiaCP", Run workflow), or by a change to either part.
 name: Build for HestiaCP
 
 on:
@@ -10,6 +10,12 @@ on:
     paths:
       - "apps/mailcraft-webmail/**"
       - "apps/mailcraft-web/**"
+      - "packaging/hestia/**"
+      - ".github/workflows/hestia.yml"
+
+  pull_request:
+    paths:
+      - "apps/mailcraft-webmail/**"
       - "packaging/hestia/**"
       - ".github/workflows/hestia.yml"
 
