@@ -1,0 +1,32 @@
+[package]
+name = "mailcraft-webmail"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "MailCraft as webmail on a mail server's own machine: the browser app, a sign-in page, and JMAP in front of the server's IMAP and SMTP"
+
+[[bin]]
+name = "mailcraft-webmail"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+mailcraft-proto = { workspace = true }
+mailcraft-mime = { workspace = true }
+mailcraft-model = { workspace = true }
+mailcraft-time = { workspace = true }
+mailcraft-charset = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+ring = { workspace = true }
+flate2 = { workspace = true }
+# The HTTP server, on loopback behind the web server that ends TLS. MIT.
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "net", "signal", "time"] }
+
+[dev-dependencies]
+# The JMAP client the browser app is made of: the gateway is tried with the program it is for.
+mailcraft-jmap = { workspace = true, features = ["stand-in"] }

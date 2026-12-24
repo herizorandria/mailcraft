@@ -1,0 +1,87 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! MailCraft as webmail, on the machine of an IMAP and SMTP server (Dovecot and Exim under
+//! HestiaCP, say). It serves the browser app and a sign-in page, and stands between the two
+//! protocols: the app speaks JMAP, the server IMAP and SMTP.
+//!
+//! - It listens on loopback only, behind the web server that ends TLS, and speaks to the mail
+//!   server on loopback only.
+//! - It keeps nothing on disk. Who is signed in, their password among it, is in memory
+//!   ([`sessions`]), overwritten when they sign out, when the time is up and when it stops.
+//! - It logs no address, no password and nothing of a message.
+//!
+//! ```text
+//! mailcraft-webmail --site /opt/mailcraft-webmail/site [--listen 127.0.0.1:8025] [--imap 143] [--smtp 587]
+//! ```
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
+
+mod api;
+mod gateway;
+mod imap;
+mod mail;
+mod pages;
+mod send;
+mod server;
+mod sessions;
+mod site;
+
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+/// What the command line says.
+#[derive(Clone, Debug)]
+pub struct Config {
+    pub site: PathBuf,
+    pub listen: SocketAddr,
+    pub imap: u16,
+    pub smtp: u16,
+}
+
+const USAGE: &str = "usage: mailcraft-webmail --site <folder of the browser app> [--listen 127.0.0.1:8025] [--imap 143] [--smtp 587]";
+
+impl Config {
+    fn read(args: impl Iterator<Item = String>) -> Result<Config, String> {
+        let mut c = Config { site: PathBuf::new(), listen: SocketAddr::from(([127, 0, 0, 1], 8025)), imap: 143, smtp: 587 };
+        let mut args = args;
+        while let Some(name) = args.next() {
+            let value = args.next().ok_or_else(|| format!("{name} needs a value"))?;
+            let port = || value.parse::<u16>().ok().filter(|p| *p > 0).ok_or_else(|| format!("{value} is not a port"));
+            match name.as_str() {
+                "--site" => c.site = PathBuf::from(&value),
+                "--listen" => c.listen = value.parse().map_err(|_| format!("{value} is not an address and a port"))?,
+                "--imap" => c.imap = port()?,
+                "--smtp" => c.smtp = port()?,
+                _ => return Err(format!("no option {name}")),
+            }
+        }
+        if c.site.as_os_str().is_empty() {
+            return Err("--site is needed".into());
+        }
+        // Passwords and mail come this way unencrypted: from this machine alone.
+        if !c.listen.ip().is_loopback() {
+            return Err("--listen must be a loopback address: put a web server with TLS in front".into());
+        }
+        Ok(c)
+    }
+}
+
+fn main() -> ExitCode {
+    let run = || -> Result<(), String> {
+        let config = Config::read(std::env::args().skip(1)).map_err(|e| format!("{e}\n{USAGE}"))?;
+        let site = site::Site::load(&config.site)?;
+        server::serve(config.listen, gateway::Gateway::new(config.imap, config.smtp, site))
+    };
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("mailcraft-webmail: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod dovecot_tests;
+#[cfg(test)]
+mod tests;

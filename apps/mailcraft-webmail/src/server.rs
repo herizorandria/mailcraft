@@ -1,0 +1,84 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! HTTP on loopback. Each request is read whole, under a limit and a time, and answered on a
+//! thread that may wait for the mail server.
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::body::{Body, to_bytes};
+use axum::extract::{Request as Asked, State};
+use axum::http::{HeaderName, HeaderValue, Response as Answer, StatusCode};
+use axum::routing::any;
+
+use crate::gateway::{Gateway, MAX_API, MAX_UPLOAD, Request, Response};
+
+/// How long a request has to arrive, once it has begun.
+const ARRIVES: Duration = Duration::from_secs(120);
+/// The most requests at work at once. The others wait.
+const AT_ONCE: usize = 64;
+
+pub fn serve(listen: SocketAddr, gateway: Gateway) -> Result<(), String> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .max_blocking_threads(AT_ONCE)
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let gateway = Arc::new(gateway);
+    runtime.block_on(async move {
+        let listener = tokio::net::TcpListener::bind(listen).await.map_err(|e| format!("can't listen on {listen}: {e}"))?;
+        println!("mailcraft-webmail: listening on {listen}");
+        let sweep = gateway.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                sweep.sweep();
+            }
+        });
+        let app = axum::Router::new().fallback(any(answer)).with_state(gateway);
+        axum::serve(listener, app).with_graceful_shutdown(stopped()).await.map_err(|e| e.to_string())
+    })
+}
+
+/// SIGTERM (systemd) or Ctrl+C.
+async fn stopped() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let (Ok(mut term), Ok(mut int)) = (signal(SignalKind::terminate()), signal(SignalKind::interrupt())) else {
+            return std::future::pending().await;
+        };
+        tokio::select! { _ = term.recv() => {}, _ = int.recv() => {} }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
+}
+
+async fn answer(State(gateway): State<Arc<Gateway>>, asked: Asked) -> Answer<Body> {
+    let (head, body) = asked.into_parts();
+    let path = head.uri.path().to_string();
+    let most = if path.starts_with("/jmap/upload/") { MAX_UPLOAD } else { MAX_API };
+    let body = match tokio::time::timeout(ARRIVES, to_bytes(body, most)).await {
+        Ok(Ok(body)) => body.to_vec(),
+        Ok(Err(_)) => return into(Response::text(413, "too large")),
+        Err(_) => return into(Response::text(408, "too slow")),
+    };
+    let headers = head.headers.iter().filter_map(|(k, v)| Some((k.as_str().to_string(), v.to_str().ok()?.to_string()))).collect();
+    let request = Request { method: head.method.to_string(), path, headers, body };
+    into(tokio::task::spawn_blocking(move || gateway.handle(&request)).await.unwrap_or_else(|_| Response::text(500, "something went wrong")))
+}
+
+fn into(r: Response) -> Answer<Body> {
+    let mut answer = Answer::new(Body::from(r.body));
+    *answer.status_mut() = StatusCode::from_u16(r.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    for (name, value) in r.headers {
+        if let (Ok(name), Ok(value)) = (HeaderName::from_bytes(name.as_bytes()), HeaderValue::from_str(&value)) {
+            answer.headers_mut().append(name, value);
+        }
+    }
+    answer
+}
