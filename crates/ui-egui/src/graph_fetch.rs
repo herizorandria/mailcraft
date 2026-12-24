@@ -314,6 +314,9 @@ impl MailApp {
             self.fetch_now(account, &[m]);
         }
         // The background, a few at a time.
+        if self.services.keeps_little {
+            return;
+        }
         let now = now_ms();
         if self.fetching.background.is_some() || self.fetching.leftover.is_some() || !self.session.fetch_background_due(now) {
             return;

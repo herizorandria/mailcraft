@@ -10477,6 +10477,11 @@ msgid "Leave this account out of this Send/Receive"
 msgstr "Escludi questo account da questo Invia/Ricevi"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+msgid "Leave this mailbox, and clear what this browser kept of it"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Leaves the original out of your message. Undo puts it back."
@@ -13766,7 +13771,7 @@ msgid "Not Junk"
 msgstr "Posta attendibile"
 
 #. interface
-#: crates/ui-egui/src/server_sync.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "Not Now"
 msgstr "Non ora"
@@ -19594,8 +19599,8 @@ msgstr "Firma"
 msgid "Sign In"
 msgstr "Accedi"
 
-#. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
+#. command label, interface
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "Accedi di nuovo"
@@ -19605,6 +19610,11 @@ msgstr "Accedi di nuovo"
 #, fuzzy
 msgid "Sign In Again for Automatic Replies"
 msgstr "Accedi di nuovo per le risposte automatiche"
+
+#. command label, interface
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
+msgid "Sign Out"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
@@ -19785,6 +19795,11 @@ msgid "Sign out everywhere…"
 msgstr "Disconnetti ovunque…"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Sign out of this mailbox? What this browser kept of it is erased. Your mail stays on the server; a draft you haven't sent, and appointments, contacts and tasks you made here, are only in this browser and will be lost."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "Sign with"
@@ -19915,6 +19930,11 @@ msgstr "Accesso a {server}"
 #, fuzzy
 msgid "Signing in with your own identity provider does not use Microsoft's administrator consent flow"
 msgstr "L'accesso con il tuo provider di identità non usa il consenso amministratore di Microsoft"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "Signing out asks the owner first."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24664,6 +24684,11 @@ msgstr "Questa è una chiave RSA, che MailCraft non usa da solo: conservala in G
 msgid "This is not somebody else's meeting: a message can't call it off."
 msgstr "Questa non è la riunione di un'altra persona: un messaggio non può annullarla."
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "This is only for MailCraft in the browser, at a server that signed you in."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
@@ -27053,6 +27078,11 @@ msgstr "Questa riunione è stata accettata."
 #, fuzzy
 msgid "You always download this sender's pictures, but the mail server didn't confirm that this message came from them, so it is asked first."
 msgstr "Scarichi sempre le immagini di questo mittente, ma il server di posta non ha confermato che questo messaggio provenga da lui, quindi viene chiesto prima."
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+msgid "You are no longer signed in to this mailbox: too much time has passed, or the password was changed. If you are writing a message, choose Not Now and save it first."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs

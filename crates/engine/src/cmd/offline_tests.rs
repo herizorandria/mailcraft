@@ -206,3 +206,32 @@ fn another_mailbox_starts_the_background_fetch_afresh() {
     s.run("file.new", &json!({})).unwrap();
     assert!(!s.driver.fetch.offline && !s.driver.fetch.resting(1.0));
 }
+
+#[test]
+fn a_small_storage_keeps_the_headers_of_what_a_jmap_server_has_and_all_that_is_only_here() {
+    use mailcraft_model::sync::ServerMessage;
+    use mailcraft_model::{Attachment, Body, FolderKind, Mailbox, Message, ServerFolder};
+    let mut s = Session::at(Mailbox::with_local_account("", ""), NOW, 0);
+    let jmap = json!({"email": "ada@example.org", "kind": "jmap", "jmap": {"session": "https://h.example.org/jmap/session", "bearer": true}});
+    let account = s.run("account.add", &jmap).unwrap()["id"].as_u64().unwrap();
+    let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    let drafts = s.mailbox.folder_of_kind(account, FolderKind::Drafts).unwrap();
+    s.mailbox.folder_mut(inbox).unwrap().server = Some(ServerFolder { id: "in".into(), ..Default::default() });
+    let body = Body { text: "Hello there. ".repeat(500), html: None };
+    let file = Attachment { name: "a.pdf".into(), data: std::sync::Arc::new(vec![7; 400_000]), ..Default::default() };
+    let whole = Message { account, received: NOW, read: true, body, attachments: vec![file], ..Default::default() };
+    let there = Some(ServerMessage { id: "e1".into(), folder: "in".into(), ..Default::default() });
+    let kept = s.mailbox.add_message(Message { folder: inbox, server: there, ..whole.clone() }).unwrap();
+    let draft = s.mailbox.add_message(Message { folder: drafts, draft: true, ..whole.clone() }).unwrap();
+    let moved_in = s.mailbox.add_message(Message { folder: inbox, ..whole }).unwrap();
+
+    let light = crate::cmd::offline::lighter(&s.mailbox);
+    let m = light.message(kept).unwrap();
+    assert!(m.unfetched && m.read && m.attachments.is_empty() && m.has_attachments(), "{m:?}");
+    assert!(m.body.text.starts_with("Hello there.") && m.body.text.len() < 300);
+    for id in [draft, moved_in] {
+        assert_eq!(light.message(id).unwrap().attachments.len(), 1, "only here: whole");
+    }
+    // What is open stays as it is, and what is kept is small.
+    assert!(!s.mailbox.message(kept).unwrap().unfetched);
+}

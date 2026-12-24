@@ -831,6 +831,9 @@ const NEVER: &[&str] = &[
     "ui.downloadStoredMailbox",
     // The owner's own assistant: an agent doesn't speak to it in the owner's name.
     "ui.assistant",
+    // Leaving the server that serves the page: the owner's own click.
+    "ui.signOut",
+    "ui.signInAgain",
     // The redacted log tail, and the clipboard overwritten with it.
     "ui.copyDiagnostics",
     // Only the owner may configure an OAuth registration; an agent has no route to its

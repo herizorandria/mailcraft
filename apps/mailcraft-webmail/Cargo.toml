@@ -18,8 +18,6 @@ mailcraft-proto = { workspace = true }
 mailcraft-mime = { workspace = true }
 mailcraft-model = { workspace = true }
 mailcraft-time = { workspace = true }
-mailcraft-charset = { workspace = true }
-serde = { workspace = true }
 serde_json = { workspace = true }
 ring = { workspace = true }
 flate2 = { workspace = true }

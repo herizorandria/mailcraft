@@ -52,7 +52,8 @@ impl Response {
         let headers = vec![
             ("content-type", kind.to_string()),
             ("x-content-type-options", "nosniff".into()),
-            ("referrer-policy", "no-referrer".into()),
+            // (Not `no-referrer`: with it a browser sends the sign-in form from the origin `null`.)
+            ("referrer-policy", "same-origin".into()),
             ("cache-control", "no-store".into()),
         ];
         Response { status, headers, body: body.into() }
@@ -87,6 +88,9 @@ impl Response {
 }
 
 /// The answer to trouble with the mail server.
+/// How a cookie is set: for HTTPS, for no script, and for no other site's requests.
+const KEEP: &str = "Path=/; Secure; HttpOnly; SameSite=Strict";
+
 pub fn troubled(t: &Trouble) -> Response {
     match t {
         Trouble::Refused => Response::problem(401, "about:blank", "the mail server refused the password"),
@@ -120,7 +124,13 @@ impl Gateway {
             ("GET", "/sign-out") => self.sign_out(r),
             ("GET", "/health") => Response::text(200, "ok"),
             (_, path) if path.starts_with("/jmap/") => match self.signed_in(r) {
-                Some(s) => self.jmap(r, &s),
+                Some(s) => {
+                    let answer = self.jmap(r, &s);
+                    if answer.status == 401 {
+                        self.sessions.end(&s);
+                    }
+                    answer
+                }
                 None => Response::problem(401, "about:blank", "not signed in"),
             },
             ("GET", path) => self.file(r, path.trim_start_matches('/')),
@@ -187,10 +197,9 @@ impl Gateway {
         }
         let Some(cookie) = self.sessions.open(&email, password, desk) else { return again(503, No::Unreachable) };
         let whose = digest(email.as_bytes());
-        let keep = "Path=/; Secure; HttpOnly; SameSite=Strict";
         let answer = Response::to("/")
-            .with("set-cookie", format!("{COOKIE}={cookie}; {keep}"))
-            .with("set-cookie", format!("{WHOSE}={whose}; {keep}; Max-Age=31536000"));
+            .with("set-cookie", format!("{COOKIE}={cookie}; {KEEP}"))
+            .with("set-cookie", format!("{WHOSE}={whose}; {KEEP}; Max-Age=31536000"));
         // Another person's mail may be kept in this browser: it goes first.
         if r.cookie(WHOSE) == Some(whose.as_str()) { answer } else { answer.with("clear-site-data", "\"storage\"") }
     }
@@ -199,9 +208,7 @@ impl Gateway {
         // (A link on another site brings no cookie, `SameSite=Strict`, and signs nobody out.)
         let Some(cookie) = r.cookie(COOKIE) else { return Response::to("/") };
         self.sessions.close(cookie);
-        Response::to("/")
-            .with("set-cookie", format!("{COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0"))
-            .with("clear-site-data", "\"storage\"")
+        Response::to("/").with("set-cookie", format!("{COOKIE}=; {KEEP}; Max-Age=0")).with("clear-site-data", "\"storage\"")
     }
 
     fn jmap(&self, r: &Request, s: &Session) -> Response {

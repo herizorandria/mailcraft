@@ -3,7 +3,6 @@
 //! HTTP on loopback. Each request is read whole, under a limit and a time, and answered on a
 //! thread that may wait for the mail server.
 
-use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -12,6 +11,7 @@ use axum::extract::{Request as Asked, State};
 use axum::http::{HeaderName, HeaderValue, Response as Answer, StatusCode};
 use axum::routing::any;
 
+use crate::Listen;
 use crate::gateway::{Gateway, MAX_API, MAX_UPLOAD, Request, Response};
 
 /// How long a request has to arrive, once it has begun.
@@ -19,7 +19,7 @@ const ARRIVES: Duration = Duration::from_secs(120);
 /// The most requests at work at once. The others wait.
 const AT_ONCE: usize = 64;
 
-pub fn serve(listen: SocketAddr, gateway: Gateway) -> Result<(), String> {
+pub fn serve(listen: Listen, gateway: Gateway) -> Result<(), String> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .max_blocking_threads(AT_ONCE)
@@ -28,8 +28,6 @@ pub fn serve(listen: SocketAddr, gateway: Gateway) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let gateway = Arc::new(gateway);
     runtime.block_on(async move {
-        let listener = tokio::net::TcpListener::bind(listen).await.map_err(|e| format!("can't listen on {listen}: {e}"))?;
-        println!("mailcraft-webmail: listening on {listen}");
         let sweep = gateway.clone();
         tokio::spawn(async move {
             loop {
@@ -38,8 +36,34 @@ pub fn serve(listen: SocketAddr, gateway: Gateway) -> Result<(), String> {
             }
         });
         let app = axum::Router::new().fallback(any(answer)).with_state(gateway);
-        axum::serve(listener, app).with_graceful_shutdown(stopped()).await.map_err(|e| e.to_string())
+        match listen {
+            Listen::Port(at) => {
+                let listener = tokio::net::TcpListener::bind(at).await.map_err(|e| format!("can't listen on {at}: {e}"))?;
+                println!("mailcraft-webmail: listening on {at}");
+                axum::serve(listener, app).with_graceful_shutdown(stopped()).await.map_err(|e| e.to_string())
+            }
+            #[cfg(unix)]
+            Listen::Socket(path) => {
+                let listener = socket(&path).map_err(|e| format!("can't listen on {}: {e}", path.display()))?;
+                println!("mailcraft-webmail: listening on {}", path.display());
+                axum::serve(listener, app).with_graceful_shutdown(stopped()).await.map_err(|e| e.to_string())
+            }
+            #[cfg(not(unix))]
+            Listen::Socket(_) => Err("no unix sockets here: give --listen an address".into()),
+        }
     })
+}
+
+/// A socket at `path`, open to its owner and its group, in place of one an earlier run left.
+#[cfg(unix)]
+fn socket(path: &std::path::Path) -> std::io::Result<tokio::net::UnixListener> {
+    use std::os::unix::fs::{FileTypeExt as _, PermissionsExt as _};
+    if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_socket()) {
+        std::fs::remove_file(path)?;
+    }
+    let listener = tokio::net::UnixListener::bind(path)?;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o660))?;
+    Ok(listener)
 }
 
 /// SIGTERM (systemd) or Ctrl+C.

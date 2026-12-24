@@ -122,6 +122,15 @@ impl Sessions {
     }
 
     /// Forget what is over.
+    /// The mail server no longer takes the password of `session`: it was changed.
+    pub fn end(&self, session: &Arc<Session>) {
+        let mut b = lock(&self.0);
+        let over: Vec<String> = b.by_cookie.iter().filter(|(_, s)| Arc::ptr_eq(s, session)).map(|(k, _)| k.clone()).collect();
+        for key in over {
+            b.drop_one(&key);
+        }
+    }
+
     pub fn sweep(&self) {
         let mut b = lock(&self.0);
         let over: Vec<String> = b.by_cookie.iter().filter(|(_, s)| s.over()).map(|(k, _)| k.clone()).collect();

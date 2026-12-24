@@ -10037,6 +10037,11 @@ msgid "Leave this account out of this Send/Receive"
 msgstr "Exclure ce compte de cet Envoyer/Recevoir"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+msgid "Leave this mailbox, and clear what this browser kept of it"
+msgstr "Quitter cette boîte, et effacer ce que ce navigateur en a gardé"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Leaves the original out of your message. Undo puts it back."
@@ -13282,7 +13287,7 @@ msgid "Not Junk"
 msgstr "Courrier légitime"
 
 #. interface
-#: crates/ui-egui/src/server_sync.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "Not Now"
 msgstr "Pas maintenant"
@@ -19047,8 +19052,8 @@ msgstr "Signer"
 msgid "Sign In"
 msgstr "Se connecter"
 
-#. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
+#. command label, interface
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "Se reconnecter"
@@ -19058,6 +19063,11 @@ msgstr "Se reconnecter"
 #, fuzzy
 msgid "Sign In Again for Automatic Replies"
 msgstr "Se reconnecter pour les réponses automatiques"
+
+#. command label, interface
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
+msgid "Sign Out"
+msgstr "Se déconnecter"
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
@@ -19238,6 +19248,11 @@ msgid "Sign out everywhere…"
 msgstr "Se déconnecter partout…"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Sign out of this mailbox? What this browser kept of it is erased. Your mail stays on the server; a draft you haven't sent, and appointments, contacts and tasks you made here, are only in this browser and will be lost."
+msgstr "Se déconnecter de cette boîte ? Ce que ce navigateur en a gardé est effacé. Votre courrier reste sur le serveur ; un brouillon non envoyé, et les rendez-vous, contacts et tâches créés ici, ne sont que dans ce navigateur et seront perdus."
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "Sign with"
@@ -19366,6 +19381,11 @@ msgstr "Connexion à {server}"
 #, fuzzy
 msgid "Signing in with your own identity provider does not use Microsoft's administrator consent flow"
 msgstr "La connexion avec votre propre fournisseur d’identité n’utilise pas le consentement administrateur de Microsoft"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "Signing out asks the owner first."
+msgstr "La déconnexion demande d'abord votre accord."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24103,6 +24123,11 @@ msgstr "Il s'agit d'une clé RSA, que MailCraft n'utilise pas seul : conservez-l
 msgid "This is not somebody else's meeting: a message can't call it off."
 msgstr "Ce n'est pas la réunion de quelqu'un d'autre : un message ne peut pas l'annuler."
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "This is only for MailCraft in the browser, at a server that signed you in."
+msgstr "Ceci ne concerne que MailCraft dans le navigateur, sur un serveur où vous vous êtes connecté."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
@@ -26459,6 +26484,11 @@ msgstr "Vous avez accepté cette réunion."
 #, fuzzy
 msgid "You always download this sender's pictures, but the mail server didn't confirm that this message came from them, so it is asked first."
 msgstr "Vous téléchargez toujours les images de cet expéditeur, mais le serveur de messagerie n'a pas confirmé que ce message vient de lui, la question vous est donc posée."
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+msgid "You are no longer signed in to this mailbox: too much time has passed, or the password was changed. If you are writing a message, choose Not Now and save it first."
+msgstr "Vous n'êtes plus connecté à cette boîte : trop de temps a passé, ou le mot de passe a changé. Si vous écrivez un message, choisissez Pas maintenant et enregistrez-le d'abord."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs

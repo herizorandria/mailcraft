@@ -57,6 +57,7 @@ fn sign_in(g: &Gateway, email: &str, password: &str) -> Response {
 fn token(g: &Gateway, email: &str, password: &str) -> String {
     let r = sign_in(g, email, password);
     assert_eq!(r.status, 303);
+    assert!(r.headers.iter().filter(|(k, _)| *k == "set-cookie").all(|(_, v)| v.contains("; Secure; HttpOnly; SameSite=Strict")));
     let cookie = header(&r, "set-cookie").unwrap().split(';').next().unwrap().to_string();
     let page = String::from_utf8(g.handle(&ask("GET", "/", &[("cookie", &cookie)], b"")).body).unwrap();
     page.split("&quot;token&quot;:&quot;").nth(1).unwrap().split('&').next().unwrap().to_string()

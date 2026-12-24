@@ -13,6 +13,9 @@
 //! ```text
 //! mailcraft-webmail --site /opt/mailcraft-webmail/site [--listen 127.0.0.1:8025] [--imap 143] [--smtp 587]
 //! ```
+//!
+//! On a machine other people have accounts on, `--listen unix:/run/mailcraft-webmail/web.sock`, in
+//! a folder only the web server gets to: a port could be taken by any of them while this is down.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 mod api;
@@ -29,27 +32,41 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+/// Where it listens: never beyond this machine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Listen {
+    Port(SocketAddr),
+    /// A socket in a folder, open to its owner and its group.
+    Socket(PathBuf),
+}
+
 /// What the command line says.
 #[derive(Clone, Debug)]
 pub struct Config {
     pub site: PathBuf,
-    pub listen: SocketAddr,
+    pub listen: Listen,
     pub imap: u16,
     pub smtp: u16,
 }
 
-const USAGE: &str = "usage: mailcraft-webmail --site <folder of the browser app> [--listen 127.0.0.1:8025] [--imap 143] [--smtp 587]";
+const USAGE: &str = "usage: mailcraft-webmail --site <folder of the browser app> [--listen 127.0.0.1:8025 | unix:<socket>] [--imap 143] [--smtp 587]";
 
 impl Config {
     fn read(args: impl Iterator<Item = String>) -> Result<Config, String> {
-        let mut c = Config { site: PathBuf::new(), listen: SocketAddr::from(([127, 0, 0, 1], 8025)), imap: 143, smtp: 587 };
+        let mut c = Config { site: PathBuf::new(), listen: Listen::Port(SocketAddr::from(([127, 0, 0, 1], 8025))), imap: 143, smtp: 587 };
         let mut args = args;
         while let Some(name) = args.next() {
             let value = args.next().ok_or_else(|| format!("{name} needs a value"))?;
             let port = || value.parse::<u16>().ok().filter(|p| *p > 0).ok_or_else(|| format!("{value} is not a port"));
             match name.as_str() {
                 "--site" => c.site = PathBuf::from(&value),
-                "--listen" => c.listen = value.parse().map_err(|_| format!("{value} is not an address and a port"))?,
+                "--listen" => {
+                    c.listen = match value.strip_prefix("unix:") {
+                        Some(path) if path.starts_with('/') => Listen::Socket(PathBuf::from(path)),
+                        Some(_) => return Err("unix: needs the whole path of the socket".into()),
+                        None => Listen::Port(value.parse().map_err(|_| format!("{value} is not an address and a port"))?),
+                    }
+                }
                 "--imap" => c.imap = port()?,
                 "--smtp" => c.smtp = port()?,
                 _ => return Err(format!("no option {name}")),
@@ -59,7 +76,7 @@ impl Config {
             return Err("--site is needed".into());
         }
         // Passwords and mail come this way unencrypted: from this machine alone.
-        if !c.listen.ip().is_loopback() {
+        if matches!(&c.listen, Listen::Port(at) if !at.ip().is_loopback()) {
             return Err("--listen must be a loopback address: put a web server with TLS in front".into());
         }
         Ok(c)

@@ -56,6 +56,8 @@ fn the_sign_in_page_runs_nothing_and_isnt_framed() {
     let csp = header(&r, "content-security-policy").unwrap();
     assert!(csp.contains("default-src 'none'") && csp.contains("frame-ancestors 'none'") && !csp.contains("unsafe-inline"));
     assert_eq!(header(&r, "cache-control"), Some("no-store"));
+    // With `no-referrer` the form would come from the origin `null`, and be turned away.
+    assert_eq!(header(&r, "referrer-policy"), Some("same-origin"));
 }
 
 #[test]
@@ -72,6 +74,16 @@ fn a_form_of_another_site_signs_nobody_in() {
     for bad in ["email=a&password=x", "email=a%40b%22&password=x", "email=a%40b&password=", "email=a%40b&password=x%0D%0ANOOP", "", "%", "&&=&"] {
         assert_eq!(g.handle(&ask("POST", "/sign-in", &[HERE], bad.as_bytes())).status, 401, "{bad}");
     }
+}
+
+#[test]
+fn signing_out_takes_the_cookie_and_what_the_browser_kept() {
+    let r = alone().handle(&ask("GET", "/sign-out", &[("cookie", "__Host-mailcraft=1")], b""));
+    let cookie = header(&r, "set-cookie").unwrap();
+    for part in ["__Host-mailcraft=;", "Secure", "HttpOnly", "SameSite=Strict", "Max-Age=0"] {
+        assert!(cookie.contains(part), "{cookie}");
+    }
+    assert_eq!((r.status, header(&r, "clear-site-data")), (303, Some("\"storage\"")));
 }
 
 #[test]
@@ -104,6 +116,10 @@ fn sessions_end_and_tries_are_counted() {
     assert!(s.of_token(&token).is_some() && s.of_token(&cookie).is_none() && s.of_cookie(&token).is_none());
     s.close(&cookie);
     assert!(s.of_cookie(&cookie).is_none() && s.of_token(&token).is_none());
+    let cookie = open("a@example.org");
+    let (one, other) = (s.of_cookie(&cookie).unwrap(), open("a@example.org"));
+    s.end(&one);
+    assert!(s.of_cookie(&cookie).is_none() && s.of_token(one.token.as_str()).is_none() && s.of_cookie(&other).is_some());
     // The oldest of one address goes when it has too many.
     let first = open("b@example.org");
     for _ in 0..20 {
@@ -174,7 +190,16 @@ fn dates_and_headers_are_read_as_they_come() {
 fn it_listens_to_this_machine_alone() {
     let read = |line: &str| Config::read(line.split_whitespace().map(str::to_string));
     assert!(read("--site x").is_ok() && read("--site x --listen [::1]:80 --imap 1143").is_ok());
-    for bad in ["", "--site", "--site x --listen 0.0.0.0:80", "--site x --listen 10.0.0.1:80", "--site x --imap 0", "--what x"] {
+    assert_eq!(read("--site x --listen unix:/run/m/web.sock").unwrap().listen, crate::Listen::Socket("/run/m/web.sock".into()));
+    for bad in [
+        "",
+        "--site",
+        "--site x --listen 0.0.0.0:80",
+        "--site x --listen 10.0.0.1:80",
+        "--site x --listen unix:here",
+        "--site x --imap 0",
+        "--what x",
+    ] {
         assert!(read(bad).is_err(), "{bad}");
     }
 }

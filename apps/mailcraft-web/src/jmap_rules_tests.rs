@@ -93,3 +93,16 @@ fn a_picture_that_didnt_come_says_why_in_our_own_words() {
 fn the_window_waits_longer_for_a_picture_than_one_may_take() {
     assert!(f64::from(PICTURE_MS) < mailcraft_ui_egui::reading::PICTURE_PATIENCE_MS);
 }
+
+#[test]
+fn a_host_says_whom_it_signed_in() {
+    let text = r#"{"email": "ada@example.org", "session": "https://h.example/jmap/session", "token": "t", "signOut": "sign-out"}"#;
+    let told = host_told(text).unwrap();
+    assert_eq!((told.email.as_str(), told.token.as_str(), told.sign_out.as_deref()), ("ada@example.org", "t", Some("sign-out")));
+    for way in ["https://evil.example/", "//evil.example", "javascript:x", "../x", ""] {
+        assert_eq!(host_told(&text.replace("\"sign-out\"", &format!("\"{way}\""))).unwrap().sign_out, None, "{way}");
+    }
+    for bad in ["", "[]", "{}", &text.replace("ada@example.org", " "), &text.replace("\"t\"", "1")] {
+        assert_eq!(host_told(bad), None, "{bad}");
+    }
+}

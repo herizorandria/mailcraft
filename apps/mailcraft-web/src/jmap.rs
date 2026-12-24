@@ -27,6 +27,10 @@
 //! in thirty seconds has none to give. MailCraft keeps none of it beyond the job. Without
 //! `secret`, the owner types it, as for any other JMAP account.
 //!
+//! A server that serves MailCraft to somebody it has signed in (`apps/mailcraft-webmail`) says the
+//! same without a script, in a `<meta name="mailcraft-host">` ([`host_told`]), with the token itself
+//! and where signing out is.
+//!
 //! Stop, and another mailbox opened, call off the exchange under way at once ([`Fetch`]). What is
 //! decided here without the browser is in `jmap_rules.rs`, tested on the host.
 
@@ -49,7 +53,7 @@ use wasm_bindgen::{JsCast as _, JsValue};
 use wasm_bindgen_futures::JsFuture;
 
 use crate::fetch::Fetch;
-use crate::jmap_rules::{Next, PICTURE_MS, PageAccount, again, named, no_picture, redirect_line, stopped};
+use crate::jmap_rules::{Next, PICTURE_MS, PageAccount, again, host_told, named, no_picture, redirect_line, stopped};
 use crate::push::Later;
 
 /// The most accounts a page may name.
@@ -57,18 +61,33 @@ const MAX_ACCOUNTS: usize = 50;
 /// How long the page has to hand over a credential, in milliseconds.
 const PAGE_ANSWERS_MS: i32 = 30_000;
 
-/// What the page that serves MailCraft says of its JMAP accounts: `window.mailcraftJmap`.
+/// What the page that serves MailCraft says of its JMAP accounts: `window.mailcraftJmap`, or its
+/// `mailcraft-host`.
 pub(crate) struct Hook {
-    /// The page's object itself, `this` of `secret`.
-    hook: JsValue,
     accounts: Vec<PageAccount>,
-    secret: Option<js_sys::Function>,
+    secret: Option<Holds>,
+    /// Where signing out is.
+    sign_out: Option<String>,
+}
+
+/// How the page holds the credential of its accounts.
+enum Holds {
+    /// It is asked: its object itself (`this`) and the `secret` of it.
+    Asked(JsValue, js_sys::Function),
+    /// It said it.
+    Told(String),
 }
 
 impl Hook {
     /// What the page says, when it says anything that can be used.
     pub(crate) fn read() -> Option<Hook> {
-        let window: JsValue = web_sys::window()?.into();
+        let window = web_sys::window()?;
+        let told = window.document()?.query_selector("meta[name=mailcraft-host]").ok().flatten();
+        if let Some(told) = told.and_then(|meta| meta.get_attribute("content")).as_deref().and_then(host_told) {
+            let account = PageAccount { email: told.email, session: told.session, bearer: true, name: String::new() };
+            return Some(Hook { accounts: vec![account], secret: Some(Holds::Told(told.token)), sign_out: told.sign_out });
+        }
+        let window: JsValue = window.into();
         let hook = js_sys::Reflect::get(&window, &JsValue::from_str("mailcraftJmap")).ok().filter(JsValue::is_object)?;
         let field = |of: &JsValue, name: &str| js_sys::Reflect::get(of, &JsValue::from_str(name)).ok();
         let list = field(&hook, "accounts").filter(js_sys::Array::is_array).map(|list| list.unchecked_into::<js_sys::Array>());
@@ -86,7 +105,7 @@ impl Hook {
             })
             .collect();
         let secret = field(&hook, "secret").and_then(|value| value.dyn_into::<js_sys::Function>().ok());
-        Some(Hook { hook, accounts, secret })
+        Some(Hook { accounts, secret: secret.map(|secret| Holds::Asked(hook, secret)), sign_out: None })
     }
 
     /// Whether the page names accounts of its own.
@@ -111,7 +130,11 @@ impl Hook {
         if !self.holds_at(email, session) {
             return None;
         }
-        let asked = self.secret.as_ref()?.call2(&self.hook, &JsValue::from_str(email), &JsValue::from_str(session.trim())).ok()?;
+        let (hook, secret) = match self.secret.as_ref()? {
+            Holds::Told(token) => return Some(token.clone()),
+            Holds::Asked(hook, secret) => (hook, secret),
+        };
+        let asked = secret.call2(hook, &JsValue::from_str(email), &JsValue::from_str(session.trim())).ok()?;
         // (A value, a promise or anything with a `then`; and not for ever. The timer is cleared once the
         // page has answered: a watch asks before every opening.)
         let window = web_sys::window()?;
@@ -166,6 +189,26 @@ pub(crate) fn install(services: &mut Services, ctx: &egui::Context, hook: Option
         });
         rx
     }));
+    // (Beside its server: nothing is brought before it is read, and little is kept.)
+    services.keeps_little = hook.as_ref().is_some_and(|hook| matches!(hook.secret, Some(Holds::Told(_))));
+    if services.keeps_little {
+        // (The page is the sign-in page once the server has ended the session. Changes that
+        // aren't kept are asked about on the way, as ever.)
+        services.sign_in_again = Some(Box::new(|| {
+            if let Some(window) = web_sys::window() {
+                let _ = window.location().reload();
+            }
+        }));
+    }
+    if let Some(way) = hook.as_ref().and_then(|hook| hook.sign_out.clone()) {
+        // (Leaving asks nothing more: the owner has just been told what goes.)
+        services.sign_out = Some(Box::new(move || {
+            crate::web::leave_freely();
+            if let Some(window) = web_sys::window() {
+                let _ = window.location().assign(&way);
+            }
+        }));
+    }
     if let Some(hook) = hook.filter(|hook| hook.secret.is_some()) {
         services.jmap_host_credentials = Some(Box::new(move |a: &Account| hook.holds(a)));
     }

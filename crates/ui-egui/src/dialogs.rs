@@ -623,6 +623,12 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         "ui.removeAllData" if !app.data_removed => app.services.data_wipe.as_ref().map(|host| crate::data_removal::question(host.in_browser())),
         // The mailbox kept in the browser, written over for good: a copy offered first.
         "ui.replaceStoredMailbox" => crate::opening::replace_question(app),
+        "ui.signOut" => Some(Question::new(
+            tl!("Sign Out"),
+            tl!("Sign out of this mailbox? What this browser kept of it is erased. Your mail stays on the server; a draft you haven't sent, and appointments, contacts and tasks you made here, are only in this browser and will be lost.").to_string(),
+            tl!("Sign Out"),
+            Value::Null,
+        )),
         // In the browser, another mailbox where the one kept there is: a copy offered first.
         "file.new" | "file.open" if crate::opening::replaces_kept(app, id, params) => Some(crate::opening::replace_kept_question(app)),
         // A mailbox from a file: where its accounts connect to.

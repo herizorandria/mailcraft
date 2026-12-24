@@ -1,0 +1,1 @@
+| 2026-12-24 | major | GATE: the webmail gateway for HestiaCP is in scope, with its evidence in 12 rows; CASA-2.3.1 and CASA-2.3.2 go from N/A to PASS (it sets session cookies). Not scanned from outside: a preview |

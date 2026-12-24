@@ -27,6 +27,33 @@ pub(crate) fn named(accounts: &[PageAccount], email: &str, session: &str) -> boo
     accounts.iter().any(|p| p.email.eq_ignore_ascii_case(email.trim()) && p.session == session.trim())
 }
 
+/// What a server that serves MailCraft itself, to somebody it has signed in, says in the page:
+/// `<meta name="mailcraft-host" content='{"email", "session", "token", "signOut"}'>`. (Its policy
+/// may then refuse every script but the app's own.)
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct HostTold {
+    pub(crate) email: String,
+    pub(crate) session: String,
+    /// What the account's requests go with, as a bearer token.
+    pub(crate) token: String,
+    /// Where signing out is, beside the page.
+    pub(crate) sign_out: Option<String>,
+}
+
+/// Read what the page says; `None` when it isn't all there. The way out is a plain name beside
+/// the page, never an address elsewhere.
+pub(crate) fn host_told(text: &str) -> Option<HostTold> {
+    let told: serde_json::Value = serde_json::from_str(text).ok()?;
+    let field = |name: &str| told.get(name).and_then(serde_json::Value::as_str).map(str::trim).filter(|text| !text.is_empty());
+    let plain = |name: &&str| name.bytes().all(|b| b.is_ascii_lowercase() || b == b'-');
+    Some(HostTold {
+        email: field("email")?.to_string(),
+        session: field("session")?.to_string(),
+        token: field("token")?.to_string(),
+        sign_out: field("signOut").filter(plain).map(str::to_string),
+    })
+}
+
 /// What a run does with the secret at hand now.
 #[derive(Debug)]
 pub(crate) enum Next {
