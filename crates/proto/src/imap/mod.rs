@@ -1315,8 +1315,23 @@ impl<S: Read + Write> Imap<S> {
         if !searchable(text) {
             return Err(ProtoError::Protocol(said!("the text can't be looked for on the server")));
         }
+        self.uids_found(Command::new("UID SEARCH UNDELETED HEADER").arg(field).string(text.as_bytes()))
+    }
+
+    /// UID SEARCH CHARSET UTF-8 UNDELETED TEXT <text>: the messages of the open mailbox, other than
+    /// those marked as deleted, with `text` anywhere in them, header or body, by UID in UID order, at
+    /// most [`MAX_FOUND`] of them. A text that is empty, longer than [`MAX_QUOTED`] bytes or has a
+    /// control character is refused unsent.
+    pub fn uid_search_text(&mut self, text: &str) -> Result<Vec<u32>, ProtoError> {
+        if text.trim().is_empty() || text.len() > MAX_QUOTED || text.chars().any(char::is_control) {
+            return Err(ProtoError::Protocol(said!("the text can't be looked for on the server")));
+        }
+        self.uids_found(Command::new("UID SEARCH CHARSET UTF-8 UNDELETED TEXT").string(text.as_bytes()))
+    }
+
+    /// The UIDs a SEARCH answers.
+    fn uids_found(&mut self, command: Command<'_>) -> Result<Vec<u32>, ProtoError> {
         let mut found = BTreeSet::new();
-        let command = Command::new("UID SEARCH UNDELETED HEADER").arg(field).string(text.as_bytes());
         self.run(command, &mut |values| {
             if values.first().and_then(Value::atom).is_some_and(|word| word.eq_ignore_ascii_case("SEARCH")) {
                 let uids = values.iter().skip(1).filter_map(Value::atom).filter_map(|n| n.parse::<u32>().ok()).filter(|uid| *uid != 0);

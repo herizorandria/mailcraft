@@ -4367,6 +4367,7 @@ version = "0.19.0"
 dependencies = [
  "axum",
  "flate2",
+ "mailcraft-html",
  "mailcraft-jmap",
  "mailcraft-mime",
  "mailcraft-model",

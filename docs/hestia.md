@@ -65,6 +65,22 @@ C'est une première version. Elle est testée avec de vrais Dovecot et Exim rég
 HestiaCP et dans Chrome, mais aucun audit de sécurité extérieur n'a été fait. Commencez par un domaine
 à vous.
 
+## Sur un téléphone, Android ou iPhone
+
+Ouvrez la même adresse, `https://webmail.votredomaine`, sur le téléphone : des pages faites pour lui
+s'affichent, de quelques kilo-octets chacune, sans rien à télécharger d'avance.
+
+- **Android** (Chrome) : menu ⋮ › *Ajouter à l'écran d'accueil*.
+- **iPhone** (Safari) : *Partager* › *Sur l'écran d'accueil*.
+
+MailCraft s'ouvre alors comme une application, avec son icône. On y lit, cherche, répond, transfère,
+joint des photos et des fichiers, classe, archive et supprime. Pour écrire à la voix, touchez le micro
+du clavier. Les images qui viendraient d'ailleurs ne sont jamais chargées.
+
+Ce n'est pas une application des magasins : pas de notification à l'arrivée d'un mail, et il faut une
+connexion pour lire. L'heure affichée est celle du serveur. La version ordinateur reste accessible dans
+☰ *Dossiers*.
+
 ## Comment ça marche
 
 ```text

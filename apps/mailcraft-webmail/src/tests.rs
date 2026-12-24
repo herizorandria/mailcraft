@@ -26,7 +26,8 @@ fn alone() -> Gateway {
 pub fn ask(method: &str, path: &str, headers: &[(&str, &str)], body: &[u8]) -> Request {
     let mut all = vec![("host".to_string(), "webmail.example.org".to_string())];
     all.extend(headers.iter().map(|(k, v)| (k.to_string(), v.to_string())));
-    Request { method: method.into(), path: path.into(), fields: all, body: body.to_vec() }
+    let (path, query) = path.split_once('?').unwrap_or((path, ""));
+    Request { method: method.into(), path: path.into(), query: query.into(), fields: all, body: body.to_vec() }
 }
 
 pub fn header<'a>(r: &'a Response, name: &str) -> Option<&'a str> {

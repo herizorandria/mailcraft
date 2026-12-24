@@ -85,7 +85,8 @@ async fn stopped() {
 async fn answer(State(gateway): State<Arc<Gateway>>, asked: Asked) -> Answer<Body> {
     let (head, body) = asked.into_parts();
     let path = head.uri.path().to_string();
-    let most = if path.starts_with("/jmap/upload/") { MAX_UPLOAD } else { MAX_API };
+    let query = head.uri.query().unwrap_or_default().to_string();
+    let most = if path.starts_with("/jmap/upload/") || path == "/m/send" { MAX_UPLOAD } else { MAX_API };
     let body = match tokio::time::timeout(ARRIVES, to_bytes(body, most)).await {
         Ok(Ok(body)) => body.to_vec(),
         Ok(Err(_)) => return into(Response::text(413, "too large")),
@@ -93,7 +94,7 @@ async fn answer(State(gateway): State<Arc<Gateway>>, asked: Asked) -> Answer<Bod
     };
     let lines = &head.headers;
     let fields = lines.iter().filter_map(|(k, v)| Some((k.as_str().to_string(), v.to_str().ok()?.to_string()))).collect();
-    let request = Request { method: head.method.to_string(), path, fields, body };
+    let request = Request { method: head.method.to_string(), path, query, fields, body };
     into(tokio::task::spawn_blocking(move || gateway.handle(&request)).await.unwrap_or_else(|_| Response::text(500, "something went wrong")))
 }
 
