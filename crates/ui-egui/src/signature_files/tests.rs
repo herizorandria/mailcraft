@@ -96,6 +96,17 @@ fn html_is_kept_as_html_and_utf8_text_is_not_interpreted_as_markup() {
     assert_eq!(app.session.compose.as_ref().unwrap().signature.as_ref().unwrap().html.as_deref(), Some(html));
 }
 
+/// What Outlook's folder of signatures holds (`%APPDATA%\Microsoft\Signatures`), which signature
+/// programs write to as well.
+#[test]
+fn a_file_outlook_wrote_is_read_in_its_own_character_set() {
+    let dir = tempfile::tempdir().unwrap();
+    let latin = write(&dir, "Outlook.htm", b"<p>G\xe9rant \x80</p>");
+    assert_eq!(load(&latin).unwrap().plain(), "Gérant €");
+    let wide: Vec<u8> = "\u{feff}<p>Gérant</p>".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    assert_eq!(load(&write(&dir, "wide.htm", &wide)).unwrap().plain(), "Gérant");
+}
+
 #[test]
 fn image_signature_is_an_inline_attachment_in_a_saved_message() {
     let dir = tempfile::tempdir().unwrap();

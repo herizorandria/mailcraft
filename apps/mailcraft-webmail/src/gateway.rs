@@ -8,8 +8,9 @@ use serde_json::{Value, json};
 use crate::imap::{Desk, Trouble};
 use crate::pages::{self, No};
 use crate::sessions::{Session, Sessions, digest, lock};
+use crate::signatures::Signatures;
 use crate::site::Site;
-use crate::{api, mail, phone};
+use crate::{api, ask, mail, phone};
 
 /// The most a request may be: a call of the API, and a message to be sent.
 pub const MAX_API: usize = 8 << 20;
@@ -106,11 +107,13 @@ pub struct Gateway {
     smtp: u16,
     site: Site,
     sessions: Sessions,
+    pub assistant: Option<ask::Assistant>,
+    pub signatures: Option<Signatures>,
 }
 
 impl Gateway {
     pub fn new(imap: u16, smtp: u16, site: Site) -> Gateway {
-        Gateway { imap, smtp, site, sessions: Sessions::default() }
+        Gateway { imap, smtp, site, sessions: Sessions::default(), assistant: None, signatures: None }
     }
 
     pub fn sweep(&self) {
@@ -134,7 +137,12 @@ impl Gateway {
                 if r.method != "GET" && !(r.method == "POST" && own_form(r)) {
                     return Response::text(403, "the form must come from this site");
                 }
-                let answer = phone::handle(r, &s, self.smtp, french(r));
+                let has = phone::Has {
+                    assistant: self.assistant.as_ref(),
+                    voice: self.site.files.contains_key("voice.js"),
+                    signatures: self.signatures.as_ref(),
+                };
+                let answer = phone::handle(r, &s, self.smtp, french(r), &has);
                 if answer.status == 401 {
                     self.sessions.end(&s);
                     return Response::to("/");
@@ -179,7 +187,10 @@ impl Gateway {
         let small = r.query != "full" && r.field("user-agent").is_some_and(|a| ["Mobile", "Android", "iPhone"].iter().any(|p| a.contains(p)));
         match (signed, origin(r)) {
             (Some(_), _) if small => Response::to("/m/"),
-            (Some(s), Some(origin)) => Response::page(200, pages::app(&self.site.index, &s.email, s.token.as_str(), &origin)),
+            (Some(s), Some(origin)) => Response::page(
+                200,
+                pages::app(&self.site.index, &s.email, s.token.as_str(), &origin, self.signatures.as_ref().map(|all| all.of(&s.email))),
+            ),
             _ => Response::page(200, pages::sign_in(french(r), "", None)),
         }
     }

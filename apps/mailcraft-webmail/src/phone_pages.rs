@@ -35,6 +35,31 @@ time,.top .n,.n{flex:none;color:var(--dim);font-size:.85rem}\
 .new time{color:var(--accent);font-weight:700}\
 .star{color:#c77700}\
 .write{position:fixed;right:1rem;bottom:calc(1rem + env(safe-area-inset-bottom));padding:.9rem 1.3rem;border-radius:2rem;background:var(--accent);color:var(--on);font-weight:700;text-decoration:none;box-shadow:0 3px 12px #0004}\
+.ai{right:auto;left:1rem;color:var(--accent);background:var(--bg);border:2px solid var(--accent)}\
+.act a.soft{color:var(--accent);background:none;border:1px solid var(--accent)}\
+.talk{padding:.5rem 1rem 0}\
+.talk div{margin:.6rem 0;white-space:pre-wrap}\
+.talk .you{margin-left:2.5rem;padding:.6rem .8rem;border-radius:.8rem;background:var(--soft)}\
+.talk .card{padding:.8rem;border:1px solid var(--line);border-radius:.7rem}\
+.card ul{margin:.4rem 0;color:var(--dim);font-size:.92rem}\
+.card a.go{display:inline-flex;align-items:center;min-height:44px;margin-top:.5rem;padding:0 .95rem;border-radius:.5rem;background:var(--accent);color:var(--on);font-weight:600;text-decoration:none}\
+.quick{display:flex;flex-wrap:wrap;gap:.5rem;padding:.5rem 1rem}\
+.quick button{white-space:normal;text-align:left}\
+.askbar{padding:.5rem 1rem 1rem}\
+.askbar textarea{min-height:5rem}\
+iframe.sign{width:100%;height:12rem;border:1px solid var(--line);border-radius:.5rem;background:#fff}\
+textarea.short{min-height:9rem}\
+.tick{display:flex;align-items:center;gap:.6rem;min-height:44px}\
+.tick input{width:1.4rem;height:1.4rem;margin:0;flex:none}\
+.tick span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\
+.askrow{display:flex;gap:.6rem;margin-top:.6rem}\
+.askrow button{flex:1;min-height:56px;border-radius:2rem;font-size:1.05rem}\
+#mic{border:2px solid var(--accent)}\
+#mic.on{color:#fff;background:#b3261e;border-color:#b3261e}\
+[hidden]{display:none!important}\
+#wait::after{content:\"\";display:inline-block;width:1em;height:1em;margin-left:.6em;vertical-align:-.15em;border:2px solid var(--dim);border-top-color:transparent;border-radius:50%;animation:r 1s linear infinite}\
+@keyframes r{to{transform:rotate(1turn)}}\
+@media(prefers-reduced-motion:reduce){#wait::after{animation:none}}\
 .pages{display:flex;justify-content:space-between;padding:1rem}\
 .pages a{padding:.6rem 1rem;border:1px solid var(--line);border-radius:.5rem;text-decoration:none}\
 .none{padding:3rem 1rem;text-align:center;color:var(--dim)}\

@@ -84,7 +84,7 @@ pub fn day(window: &mut dyn Backend, args: &Value, today: Date) -> Result<Value,
 }
 
 /// What the owner wrote of a message: down to the original it answers.
-fn own_words(body: &str) -> String {
+pub fn own_words(body: &str) -> String {
     let quoted = |line: &str| {
         let t = line.trim();
         t.starts_with('>')

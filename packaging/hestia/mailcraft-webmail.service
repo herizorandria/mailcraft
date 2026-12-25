@@ -6,11 +6,14 @@ Documentation=https://github.com/herizorandria/mailcraft/blob/main/docs/hestia.m
 After=network.target dovecot.service exim4.service
 
 [Service]
-ExecStart=/opt/mailcraft-webmail/bin/mailcraft-webmail --site /opt/mailcraft-webmail/site --listen unix:/run/mailcraft-webmail/web.sock
+ExecStart=/opt/mailcraft-webmail/bin/mailcraft-webmail --site /opt/mailcraft-webmail/site --listen unix:/run/mailcraft-webmail/web.sock --signatures /var/lib/mailcraft-webmail/signatures --company-signatures /etc/mailcraft-webmail/signatures
 User=mailcraft-webmail
 Group=@GROUP@
 RuntimeDirectory=mailcraft-webmail
 RuntimeDirectoryMode=0750
+# The signatures people set on their page; those of the company are in /etc, which it only reads.
+StateDirectory=mailcraft-webmail
+StateDirectoryMode=0700
 Restart=on-failure
 RestartSec=2
 

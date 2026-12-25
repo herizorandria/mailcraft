@@ -56,7 +56,8 @@ MailCraft repassent à Roundcube.
 | Nouveaux mails signalés à l'instant | pas encore : Envoyer/Recevoir, à la main ou à intervalle régulier |
 | Agenda, contacts, tâches | dans ce navigateur seulement, pas sur le serveur |
 | Filtres, réponse d'absence, changement de mot de passe | restent dans HestiaCP |
-| L'assistant (commandes par écrit ou à la voix) | dans le programme de bureau, pas encore dans le navigateur |
+| Signature, la vôtre ou celle de l'entreprise | oui, voir plus bas |
+| L'assistant (commandes par écrit ou à la voix) | sur téléphone et dans le programme de bureau, pas encore dans la version ordinateur du navigateur |
 
 Roundcube a des choses que MailCraft n'a pas encore (la création de dossiers, le carnet d'adresses
 sur le serveur). Gardez-le installé, et passez vos domaines un par un.
@@ -74,12 +75,80 @@ s'affichent, de quelques kilo-octets chacune, sans rien à télécharger d'avanc
 - **iPhone** (Safari) : *Partager* › *Sur l'écran d'accueil*.
 
 MailCraft s'ouvre alors comme une application, avec son icône. On y lit, cherche, répond, transfère,
-joint des photos et des fichiers, classe, archive et supprime. Pour écrire à la voix, touchez le micro
-du clavier. Les images qui viendraient d'ailleurs ne sont jamais chargées.
+joint des photos et des fichiers, classe, archive et supprime. Les images qui viendraient d'ailleurs ne sont jamais chargées.
 
 Ce n'est pas une application des magasins : pas de notification à l'arrivée d'un mail, et il faut une
 connexion pour lire. L'heure affichée est celle du serveur. La version ordinateur reste accessible dans
 ☰ *Dossiers*.
+
+## L'assistant IA sur téléphone
+
+Facultatif, et arrêté tant que vous ne l'allumez pas. En root, sur le serveur :
+
+```sh
+/opt/mailcraft-webmail/assistant.sh
+```
+
+Le script demande le fournisseur (Groq, Google Gemini ou OpenAI) et votre clé, qui ne s'affiche pas.
+Il faut systemd 247 ou plus récent (Debian 11, Ubuntu 22.04). `assistant.sh off` l'arrête et efface la clé.
+
+Sur le téléphone, le bouton **✨ Demander à l'IA** apparaît alors sur chaque liste, et **✨ IA** sur
+chaque message. On écrit sa demande, ou on touche **🎤 Parler** : « résume mes mails non lus »,
+« archive les newsletters », « réponds à Vola que c'est d'accord ». **🔊 Écouter** lit la réponse.
+
+- Il lit et il propose. Classer, archiver ou mettre à la corbeille se fait quand on touche
+  **Appliquer** ; un mail part quand on l'a relu et qu'on touche **Envoyer**.
+- Chacun accepte d'abord, sur son téléphone, que ses demandes et les mails nécessaires aillent chez le
+  fournisseur.
+- 150 demandes par jour et par adresse au plus. C'est votre clé, donc votre facture : fixez aussi une
+  limite chez le fournisseur.
+- Allumé, le service peut joindre internet, ce qui lui est interdit autrement.
+
+## Les signatures
+
+Une signature s'ajoute aux nouveaux messages et aux réponses, au-dessus du texte cité. La case
+**Avec ma signature** la retire d'un message.
+
+**La sienne.** Sur `https://webmail.votredomaine/m/signature` (sur téléphone : ☰ *Dossiers › Signature*) :
+tapez quelques lignes, collez un code HTML, ou choisissez un fichier `.html`. Elle sert sur le téléphone
+et, au prochain chargement de la page, dans la version ordinateur, sous le nom « Webmail ».
+
+**Celle de l'entreprise.** Déposez sur le serveur, dans `/etc/mailcraft-webmail/signatures/` :
+
+- `votredomaine.html` : pour toutes les adresses du domaine ;
+- `prenom@votredomaine.html` : pour une seule adresse, avant celle du domaine ;
+- `people.csv` : les informations de chacun, enregistrées depuis Excel en CSV.
+
+```html
+<p><b>{{name}}</b><br>{{title}}<br>Tél. {{phone}}<br>
+<img src="https://www.votredomaine/logo.png" alt="Votre société" width="120"></p>
+```
+
+```text
+email;name;title;phone
+rado@votredomaine;Rado Andria;Gérant;034 00 000 00
+```
+
+Le fichier est relu à chaque message : rien à redémarrer. Une personne ne peut pas la remplacer sur sa
+page, mais peut l'enlever d'un message. Limite : 64 Ko par signature ; mettez le logo en ligne, en `https`.
+
+### Avec Letsignit
+
+Letsignit installe ses signatures tout seul dans Microsoft 365 et Google Workspace. Nous n'avons pas
+trouvé de connexion prévue pour un serveur comme HestiaCP ; demandez-leur si cela a changé. Avec
+MailCraft :
+
+- **Webmail et téléphone** : copiez le code HTML de la signature faite dans Letsignit, et déposez-le
+  comme ci-dessus, pour une personne ou pour le domaine. Si elle change dans Letsignit, il faut la
+  déposer de nouveau.
+- **Programme de bureau, sous Windows** : si l'application Letsignit met la signature dans Outlook
+  sur cet ordinateur, ouvrez *Fichier › Signatures*, choisissez **Fichier**, puis le `.htm` qui est dans
+  `%APPDATA%\Microsoft\Signatures`. MailCraft le relit à chaque nouveau message, donc une mise à jour
+  de ce fichier suit toute seule. Les images de ce fichier doivent avoir une adresse web : celles du
+  dossier à côté ne sont pas reprises.
+
+Nous n'avons pas de compte Letsignit : ces deux façons sont testées avec des signatures HTML et des
+fichiers au format d'Outlook, pas avec Letsignit lui-même.
 
 ## Comment ça marche
 
@@ -88,7 +157,7 @@ navigateur ──HTTPS──> nginx ──socket privé──> mailcraft-webmail
 ```
 
 Un navigateur ne peut pas parler IMAP. L'application web parle JMAP, et `mailcraft-webmail`, un petit
-programme sur le serveur, traduit. Il ne garde rien sur le disque.
+programme sur le serveur, traduit. Il ne garde sur le disque que les signatures.
 
 - **Mot de passe.** Il est vérifié par Dovecot, gardé en mémoire le temps de la session, puis
   effacé : à la déconnexion, après 8 heures sans activité, au bout de 7 jours, ou à l'arrêt du service.
@@ -98,7 +167,7 @@ programme sur le serveur, traduit. Il ne garde rien sur le disque.
   attendre 15 minutes.
 - **Envoi.** On n'envoie que depuis l'adresse avec laquelle on est connecté.
 - **Sur le serveur.** Le service tourne sous son propre utilisateur, sans aucun droit, et ne peut
-  joindre que la machine elle-même. Seul nginx accède à son socket.
+  joindre que la machine elle-même (et internet, si vous allumez l'assistant). Seul nginx accède à son socket.
 - **Dans le navigateur.** Un message n'est téléchargé que quand on l'ouvre. Le navigateur garde
   l'expéditeur, l'objet et le début de chacun, pour rouvrir vite. **Se déconnecter** les
   efface, avec les brouillons non envoyés : à faire sur un ordinateur partagé.

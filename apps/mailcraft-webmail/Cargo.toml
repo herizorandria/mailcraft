@@ -14,9 +14,14 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
+# The assistant of the phone's pages, when who runs the server turned it on.
+mailcraft-assistant = { workspace = true }
+mailcraft-net = { workspace = true }
 mailcraft-proto = { workspace = true }
 mailcraft-html = { workspace = true }
 mailcraft-mime = { workspace = true }
+mailcraft-mime-model = { workspace = true }
+mailcraft-charset = { workspace = true }
 mailcraft-model = { workspace = true }
 mailcraft-time = { workspace = true }
 serde_json = { workspace = true }

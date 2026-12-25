@@ -30,7 +30,13 @@ done
 rm -f "$HESTIA"/data/templates/mail/*/mailcraft.{tpl,stpl} "$HESTIA"/data/templates/mail/nginx/default_mailcraft.{tpl,stpl}
 systemctl disable --quiet --now "$NAME" 2>/dev/null || true
 rm -f "/etc/systemd/system/$NAME.service"
+rm -rf "/etc/systemd/system/$NAME.service.d"
+# The key of the assistant goes with it. Signatures are people's work: they stay until you say so.
+rm -f "/etc/$NAME/assistant.json" "/etc/$NAME/assistant-key"
 systemctl daemon-reload
 rm -rf /opt/mailcraft-webmail
 if id -u "$NAME" >/dev/null 2>&1; then userdel "$NAME"; fi
 echo "MailCraft est retiré."
+if [[ -d /etc/$NAME || -d /var/lib/$NAME ]]; then
+  echo "Les signatures sont encore là ; pour les effacer : rm -r /etc/$NAME /var/lib/$NAME"
+fi

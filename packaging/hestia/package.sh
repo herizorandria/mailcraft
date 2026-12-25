@@ -18,7 +18,7 @@ trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/$NAME/bin" "$ROOT/dist"
 install -m 755 "$PROGRAM" "$WORK/$NAME/bin/mailcraft-webmail"
 cp -R "$SITE" "$WORK/$NAME/site"
-cp -R "$HERE/templates" "$HERE/mailcraft-webmail.service" "$HERE/install.sh" "$HERE/uninstall.sh" "$WORK/$NAME/"
+cp -R "$HERE/templates" "$HERE/mailcraft-webmail.service" "$HERE/install.sh" "$HERE/uninstall.sh" "$HERE/assistant.sh" "$WORK/$NAME/"
 cp "$ROOT/docs/hestia.md" "$WORK/$NAME/LISEZMOI.md"
 cp "$ROOT"/LICENSE* "$WORK/$NAME/"
 chmod -R u=rwX,go=rX "$WORK/$NAME"

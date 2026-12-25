@@ -38,6 +38,35 @@ pub(crate) struct HostTold {
     pub(crate) token: String,
     /// Where signing out is, beside the page.
     pub(crate) sign_out: Option<String>,
+    /// What the server keeps as this person's signature, when it keeps any.
+    pub(crate) signature: Option<Signed>,
+}
+
+/// A signature the server keeps, or that it has none now (`html` empty).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Signed {
+    pub(crate) html: String,
+    pub(crate) text: String,
+    /// The company's: it is what every message starts with, whatever was chosen here.
+    pub(crate) company: bool,
+}
+
+/// The name the server's signature has in File › Signatures.
+pub(crate) const SIGNED: &str = "Webmail";
+
+/// The commands that bring the signature `SIGNED` in step with the server's. `there`: whether the
+/// mailbox has it already; `unset`: whether the account's defaults name no signature it has.
+pub(crate) fn sign_steps(s: &Signed, account: u64, there: bool, unset: bool) -> Vec<(&'static str, serde_json::Value)> {
+    use serde_json::json;
+    if s.html.is_empty() {
+        return if there { vec![("signature.remove", json!({"name": SIGNED}))] } else { Vec::new() };
+    }
+    let mut steps = vec![("signature.set", json!({"name": SIGNED, "text": s.text})), ("signature.html", json!({"name": SIGNED, "html": s.html}))];
+    // (The first time it is chosen; after that a person who chose another here keeps it.)
+    if s.company || !there || unset {
+        steps.push(("signature.defaults", json!({"account": account, "new": SIGNED, "reply": SIGNED})));
+    }
+    steps
 }
 
 /// Read what the page says; `None` when it isn't all there. The way out is a plain name beside
@@ -51,6 +80,10 @@ pub(crate) fn host_told(text: &str) -> Option<HostTold> {
         session: field("session")?.to_string(),
         token: field("token")?.to_string(),
         sign_out: field("signOut").filter(plain).map(str::to_string),
+        signature: told.get("signature").filter(|s| s.is_object()).map(|s| {
+            let text = |name: &str| s.get(name).and_then(serde_json::Value::as_str).unwrap_or_default().to_string();
+            Signed { html: text("html"), text: text("text"), company: s.get("company").and_then(serde_json::Value::as_bool).unwrap_or(false) }
+        }),
     })
 }
 

@@ -6,7 +6,7 @@
 //!
 //! - It listens on loopback only, behind the web server that ends TLS, and speaks to the mail
 //!   server on loopback only.
-//! - It keeps nothing on disk. Who is signed in, their password among it, is in memory
+//! - It keeps nothing on disk but the signatures people set ([`signatures`]). Who is signed in, their password among it, is in memory
 //!   ([`sessions`]), overwritten when they sign out, when the time is up and when it stops.
 //! - It logs no address, no password and nothing of a message.
 //!
@@ -19,6 +19,8 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 mod api;
+mod ask;
+mod ask_pages;
 mod gateway;
 mod imap;
 mod mail;
@@ -28,6 +30,8 @@ mod phone_pages;
 mod send;
 mod server;
 mod sessions;
+mod signature_page;
+mod signatures;
 mod site;
 
 use std::net::SocketAddr;
@@ -49,13 +53,27 @@ pub struct Config {
     pub listen: Listen,
     pub imap: u16,
     pub smtp: u16,
+    /// The settings of the assistant; without them there is none.
+    pub assistant: Option<PathBuf>,
+    /// The folder of the signatures; without it a message goes as it was written.
+    pub signatures: Option<PathBuf>,
+    /// The signatures of whole domains, or of one person, set by whoever runs the server.
+    pub company_signatures: Option<PathBuf>,
 }
 
-const USAGE: &str = "usage: mailcraft-webmail --site <folder of the browser app> [--listen 127.0.0.1:8025 | unix:<socket>] [--imap 143] [--smtp 587]";
+const USAGE: &str = "usage: mailcraft-webmail --site <folder of the browser app> [--listen 127.0.0.1:8025 | unix:<socket>] [--imap 143] [--smtp 587] [--assistant <settings.json>] [--signatures <folder> [--company-signatures <folder>]]";
 
 impl Config {
     fn read(args: impl Iterator<Item = String>) -> Result<Config, String> {
-        let mut c = Config { site: PathBuf::new(), listen: Listen::Port(SocketAddr::from(([127, 0, 0, 1], 8025))), imap: 143, smtp: 587 };
+        let mut c = Config {
+            site: PathBuf::new(),
+            listen: Listen::Port(SocketAddr::from(([127, 0, 0, 1], 8025))),
+            imap: 143,
+            smtp: 587,
+            assistant: None,
+            signatures: None,
+            company_signatures: None,
+        };
         let mut args = args;
         while let Some(name) = args.next() {
             let value = args.next().ok_or_else(|| format!("{name} needs a value"))?;
@@ -71,6 +89,9 @@ impl Config {
                 }
                 "--imap" => c.imap = port()?,
                 "--smtp" => c.smtp = port()?,
+                "--assistant" => c.assistant = Some(PathBuf::from(&value)),
+                "--company-signatures" => c.company_signatures = Some(PathBuf::from(&value)),
+                "--signatures" => c.signatures = Some(PathBuf::from(&value)),
                 _ => return Err(format!("no option {name}")),
             }
         }
@@ -89,7 +110,14 @@ fn main() -> ExitCode {
     let run = || -> Result<(), String> {
         let config = Config::read(std::env::args().skip(1)).map_err(|e| format!("{e}\n{USAGE}"))?;
         let site = site::Site::load(&config.site)?;
-        server::serve(config.listen, gateway::Gateway::new(config.imap, config.smtp, site))
+        let mut gateway = gateway::Gateway::new(config.imap, config.smtp, site);
+        if let Some(file) = &config.assistant {
+            gateway.assistant = Some(ask::Assistant::load(file)?);
+        }
+        if let Some(folder) = &config.signatures {
+            gateway.signatures = Some(signatures::Signatures::new(folder, config.company_signatures.as_deref())?);
+        }
+        server::serve(config.listen, gateway)
     };
     match run() {
         Ok(()) => ExitCode::SUCCESS,

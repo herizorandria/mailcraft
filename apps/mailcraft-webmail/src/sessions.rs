@@ -32,6 +32,8 @@ pub struct Session {
     pub token: Secret,
     /// The connection to the mail server, and what was uploaded. One request at a time.
     pub desk: Mutex<Desk>,
+    /// What was said with the assistant: in memory, for as long as the session.
+    pub talk: Mutex<crate::ask::Talk>,
     since: Instant,
     seen: Mutex<Instant>,
 }
@@ -87,6 +89,7 @@ impl Sessions {
             password,
             token: Secret::new(token.as_str()),
             desk: Mutex::new(desk),
+            talk: Mutex::default(),
             since: now,
             seen: Mutex::new(now),
         };

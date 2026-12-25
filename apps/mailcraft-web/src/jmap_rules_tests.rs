@@ -106,3 +106,20 @@ fn a_host_says_whom_it_signed_in() {
         assert_eq!(host_told(bad), None, "{bad}");
     }
 }
+
+#[test]
+fn the_servers_signature_is_told_and_leaves_ones_own_choice_alone() {
+    let told = |s: &str| host_told(&format!(r#"{{"email":"a@example.org","session":"https://w/s","token":"t","signature":{s}}}"#)).unwrap().signature;
+    let signed = told(r#"{"html":"<p>Rado</p>","text":"Rado","company":false}"#).unwrap();
+    let names = |s: &Signed, there, unset| sign_steps(s, 7, there, unset).into_iter().map(|(c, _)| c).collect::<Vec<_>>();
+    let kept = ["signature.set", "signature.html"];
+    let chosen = ["signature.set", "signature.html", "signature.defaults"];
+    assert_eq!(names(&signed, false, false), chosen, "the first time");
+    assert_eq!(names(&signed, true, false), kept, "another was chosen here");
+    assert_eq!(names(&signed, true, true), chosen);
+    assert_eq!(names(&Signed { company: true, ..signed }, true, false), chosen);
+    let none = told("{}").unwrap();
+    assert_eq!(names(&none, true, false), ["signature.remove"]);
+    assert!(names(&none, false, true).is_empty());
+    assert_eq!(told("1"), None);
+}
