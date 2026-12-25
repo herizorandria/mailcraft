@@ -10,7 +10,7 @@ use crate::ask::{Assistant, Line, Offer, Said, Talk, Why, agree};
 use crate::gateway::{Request, Response, form};
 use crate::imap::Trouble;
 use crate::pages::escape;
-use crate::phone::{No, Phone, addresses, shown};
+use crate::phone::{Has, No, Phone, addresses, shown};
 use crate::phone_pages::page;
 use crate::sessions::{Session, lock};
 
@@ -26,7 +26,7 @@ const START: &str = concat!(
     "' });\n"
 );
 
-pub fn handle(a: &Assistant, r: &Request, rest: &str, s: &Session, smtp: u16, french: bool, voice: bool) -> Response {
+pub fn handle(a: &Assistant, r: &Request, rest: &str, s: &Session, smtp: u16, french: bool, has: &Has) -> Response {
     let say = |fr: &'static str, en: &'static str| if french { fr } else { en };
     let failed = |t: &Trouble| match t {
         Trouble::Refused => Response::text(401, ""),
@@ -65,7 +65,7 @@ pub fn handle(a: &Assistant, r: &Request, rest: &str, s: &Session, smtp: u16, fr
             if let Some((_, id)) = form(r.query.as_bytes()).iter().find(|(k, _)| k == "about") {
                 talk.about = if crate::imap::place(id).is_some() { id.clone() } else { String::new() };
             }
-            sheet(&talk, french, voice)
+            sheet(&talk, french, has.voice)
         }
         ("POST", "" | "/") => {
             let said: String = field("said").trim().chars().filter(|c| *c == '\n' || !c.is_control()).take(4_000).collect();
@@ -87,7 +87,7 @@ pub fn handle(a: &Assistant, r: &Request, rest: &str, s: &Session, smtp: u16, fr
         }
         ("POST", "/do") => {
             let mut desk = lock(&s.desk);
-            let mut p = Phone { w: Work::new(&mut desk, s, smtp), french, helped: true };
+            let mut p = Phone { w: Work::new(&mut desk, s, smtp), french, helped: true, signatures: has.signatures };
             match field("n").parse().map_err(|_| No::NotFound).and_then(|n| agree(&mut p, &mut talk, n)) {
                 Err(No::Server(t)) => failed(&t),
                 _ => back(),
@@ -98,7 +98,7 @@ pub fn handle(a: &Assistant, r: &Request, rest: &str, s: &Session, smtp: u16, fr
             let Some(Offer::Write { to, cc, subject, text, about, how }) = offer else { return back() };
             drop(talk);
             let mut desk = lock(&s.desk);
-            let mut p = Phone { w: Work::new(&mut desk, s, smtp), french, helped: true };
+            let mut p = Phone { w: Work::new(&mut desk, s, smtp), french, helped: true, signatures: has.signatures };
             let mut m = match how.as_str() {
                 "" => mailcraft_mime::Message::default(),
                 how => match p.answer_to(&about, how) {

@@ -264,9 +264,16 @@ pub(crate) fn load(path: &Path) -> Result<Signature, String> {
         if !matches!(extension.as_str(), "txt" | "text" | "html" | "htm") {
             return Err(tl!("Choose a text, HTML, PNG, JPEG or GIF signature file.").into());
         }
-        let text =
-            std::str::from_utf8(&bytes).map_err(|_| tl!("The signature file must contain UTF-8 text.").to_string())?.trim_start_matches('\u{feff}');
-        if matches!(extension.as_str(), "htm" | "html") {
+        let web = matches!(extension.as_str(), "htm" | "html");
+        let text = match String::from_utf8(bytes) {
+            Ok(text) => text,
+            // (Outlook, and the programs that put signatures in its folder, write Windows-1252 or UTF-16.)
+            Err(e) if web && e.as_bytes().starts_with(&[0xff, 0xfe]) => mailcraft_charset::decode(e.as_bytes(), "utf-16le"),
+            Err(e) if web => mailcraft_charset::guess(e.as_bytes()),
+            Err(_) => return Err(tl!("The signature file must contain UTF-8 text.").into()),
+        };
+        let text = text.trim_start_matches('\u{feff}');
+        if web {
             if text.len() > MAX_HTML {
                 return Err(tl!("An HTML signature file is at most 64 KB.").into());
             }

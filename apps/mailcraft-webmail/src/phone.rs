@@ -16,6 +16,7 @@ use crate::imap::{Trouble, folder_id};
 use crate::pages::escape;
 use crate::phone_pages::{STYLE, body, encode, page, picture, plain};
 use crate::sessions::{Session, lock};
+use crate::signatures::{Signature, Signatures, html_of};
 use crate::{mail, send};
 
 /// The messages of one page of a list, and the most files one message is sent with.
@@ -73,20 +74,34 @@ pub struct Phone<'a> {
     pub french: bool,
     /// Whether there is an assistant to ask.
     pub helped: bool,
+    pub signatures: Option<&'a Signatures>,
 }
 
-pub fn handle(r: &Request, s: &Session, smtp: u16, french: bool, assistant: Option<&Assistant>, voice: bool) -> Response {
+/// What this server offers beside the mail.
+pub struct Has<'a> {
+    pub assistant: Option<&'a Assistant>,
+    pub voice: bool,
+    pub signatures: Option<&'a Signatures>,
+}
+
+pub fn handle(r: &Request, s: &Session, smtp: u16, french: bool, has: &Has) -> Response {
     if let Some(open) = open_file(&r.path) {
         return open;
     }
+    if let Some(rest) = r.path.strip_prefix("/m/signature") {
+        return match has.signatures {
+            Some(all) => crate::signature_page::handle(all, &s.email, r, rest, french),
+            None => Response::to("/m/"),
+        };
+    }
     if let Some(rest) = r.path.strip_prefix("/m/ask") {
-        return match assistant {
-            Some(a) => crate::ask_pages::handle(a, r, rest, s, smtp, french, voice),
+        return match has.assistant {
+            Some(a) => crate::ask_pages::handle(a, r, rest, s, smtp, french, has),
             None => Response::to("/m/"),
         };
     }
     let mut desk = lock(&s.desk);
-    let mut p = Phone { w: Work::new(&mut desk, s, smtp), french, helped: assistant.is_some() };
+    let mut p = Phone { w: Work::new(&mut desk, s, smtp), french, helped: has.assistant.is_some(), signatures: has.signatures };
     let sorry = |status, fr: &'static str, en: &'static str| {
         let text = if french { fr } else { en };
         let main = format!(
@@ -181,10 +196,10 @@ pub fn addresses(typed: &str) -> Vec<Address> {
 }
 
 /// One part of a form with files (RFC 7578).
-struct Part {
-    name: String,
-    file: Option<String>,
-    data: Vec<u8>,
+pub struct Part {
+    pub name: String,
+    pub file: Option<String>,
+    pub data: Vec<u8>,
 }
 
 fn find(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
@@ -192,7 +207,7 @@ fn find(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
 }
 
 /// The parts of a `multipart/form-data` body; `None` when it isn't one.
-fn parts(kind: &str, body: &[u8]) -> Option<Vec<Part>> {
+pub fn parts(kind: &str, body: &[u8]) -> Option<Vec<Part>> {
     let boundary = kind.split(';').skip(1).find_map(|p| p.trim().strip_prefix("boundary="))?.trim_matches('"');
     if !kind.trim_start().to_ascii_lowercase().starts_with("multipart/form-data") || boundary.is_empty() || boundary.len() > 200 {
         return None;
@@ -369,7 +384,7 @@ impl Phone<'_> {
             if (n + 1) * A_PAGE < total { format!("<a href=\"{}\">{} →</a>", to(n + 1), self.say("Plus anciens", "Older")) } else { String::new() };
         main.push_str(&format!("<nav class=\"pages\">{back}{on}</nav><a class=\"write\" href=\"/m/new\">✎ {}</a>", self.say("Écrire", "Write")));
         if self.helped {
-            main.push_str(&format!("<a class=\"write ai\" href=\"/m/ask\">✨ {}</a>", self.say("Demander à l'IA", "Ask the AI")));
+            main.push_str(&format!("<a class=\"write ai\" href=\"/m/ask?about=\">✨ {}</a>", self.say("Demander à l'IA", "Ask the AI")));
         }
         let count = if here.unread > 0 { format!(" ({})", here.unread) } else { String::new() };
         let bar = format!(
@@ -414,8 +429,9 @@ impl Phone<'_> {
             ));
         }
         main.push_str(&format!(
-            "</ul><p class=\"pad\">{}</p><p class=\"pad\"><a href=\"/?full\">{}</a></p><p class=\"pad\"><a href=\"/sign-out\">{}</a></p>",
+            "</ul><p class=\"pad\">{}</p>{}<p class=\"pad\"><a href=\"/?full\">{}</a></p><p class=\"pad\"><a href=\"/sign-out\">{}</a></p>",
             escape(&self.w.session.email),
+            if self.signatures.is_some() { "<p class=\"pad\"><a href=\"/m/signature\">Signature</a></p>" } else { "" },
             self.say("Version ordinateur", "Desktop version"),
             self.say("Se déconnecter", "Sign out"),
         ));
@@ -632,6 +648,15 @@ impl Phone<'_> {
         if !files.is_empty() {
             main.push_str(&format!("<p>📎 {}</p>", escape(&files.join(", "))));
         }
+        if let Some(s) = self.signature() {
+            // (Its first line says which it is.)
+            let line = s.text().lines().find(|l| !l.trim().is_empty()).unwrap_or_default().chars().take(80).collect::<String>();
+            main.push_str(&format!(
+                "<label class=\"tick\"><input type=\"checkbox\" name=\"sign\" value=\"1\" checked><span>{} : {}</span></label>",
+                self.say("Avec ma signature", "With my signature"),
+                escape(line.trim())
+            ));
+        }
         main.push_str(&format!(
             "<label>{}<input type=\"file\" name=\"file\" multiple></label><button class=\"go\">{}</button></form>",
             self.say("Pièces jointes", "Attachments"),
@@ -645,6 +670,29 @@ impl Phone<'_> {
         let back = if about.is_empty() { "/m/".to_string() } else { format!("/m/e/{}", escape(about)) };
         let bar = format!("<a href=\"{back}\" aria-label=\"{}\">✕</a><h1>{title}</h1>", self.say("Annuler", "Cancel"));
         shown(if no.is_some() { 422 } else { 200 }, page(self.french, title, &bar, &main))
+    }
+
+    fn signature(&self) -> Option<Signature> {
+        self.signatures?.of(&self.w.session.email)
+    }
+
+    /// Put `s` in `m`, under what was written and above what is quoted, and write the message as
+    /// HTML too: a signature is seldom words alone.
+    fn sign(&mut self, m: &mut Message, s: &Signature, about: &str, how: &str, mark: u64) {
+        let quote = if about.is_empty() { None } else { self.answer_to(about, how).ok() };
+        let quote = quote.map(|(q, _)| q.body.text.trim_start().lines().next().unwrap_or_default().to_string()).filter(|l| !l.is_empty());
+        let text = std::mem::take(&mut m.body.text);
+        let at = quote.and_then(|line| {
+            text.match_indices(&line).map(|(at, _)| at).find(|at| text.get(..*at).is_some_and(|b| b.is_empty() || b.ends_with('\n')))
+        });
+        let (mine, quoted) = at.and_then(|at| text.split_at_checked(at)).unwrap_or((&text, ""));
+        let domain = m.from.email.rsplit('@').next().unwrap_or_default().to_string();
+        let (html, pictures) = s.parts(&domain, mark);
+        let (mine, words) = (mine.trim_end(), s.text());
+        let gap = if quoted.is_empty() { "" } else { "\n\n" };
+        m.body.html = Some(format!("{}<br>{html}{}{}", html_of(mine), if quoted.is_empty() { "" } else { "<br>" }, html_of(quoted)));
+        m.body.text = format!("{mine}\n\n{words}{gap}{quoted}");
+        m.attachments.extend(pictures);
     }
 
     fn send(&mut self, r: &Request) -> Made {
@@ -693,7 +741,13 @@ impl Phone<'_> {
         if m.to.is_empty() || !m.to.iter().chain(&m.cc).all(good) {
             return Ok(self.writing(&about, &how, &m, &carried, Some(self.say("Vérifiez les adresses.", "Check the addresses."))));
         }
+        // (What goes back on the page, when it hasn't gone, is what was written.)
+        let written = m.clone();
+        if let Some(s) = self.signature().filter(|_| field("sign") == "1") {
+            self.sign(&mut m, &s, &about, &how, u64::from_le_bytes(chance));
+        }
         let bytes = mailcraft_mime::write(&m, &WriteOptions { include_bcc: true, offset_minutes: mailcraft_time::local_offset_minutes(m.date) });
+        let m = written;
         let Some(blob) = self.w.desk.keep(&bytes) else {
             return Ok(self.writing(
                 &about,

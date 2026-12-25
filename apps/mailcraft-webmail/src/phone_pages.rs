@@ -47,6 +47,11 @@ time,.top .n,.n{flex:none;color:var(--dim);font-size:.85rem}\
 .quick button{white-space:normal;text-align:left}\
 .askbar{padding:.5rem 1rem 1rem}\
 .askbar textarea{min-height:5rem}\
+iframe.sign{width:100%;height:12rem;border:1px solid var(--line);border-radius:.5rem;background:#fff}\
+textarea.short{min-height:9rem}\
+.tick{display:flex;align-items:center;gap:.6rem;min-height:44px}\
+.tick input{width:1.4rem;height:1.4rem;margin:0;flex:none}\
+.tick span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\
 .askrow{display:flex;gap:.6rem;margin-top:.6rem}\
 .askrow button{flex:1;min-height:56px;border-radius:2rem;font-size:1.05rem}\
 #mic{border:2px solid var(--accent)}\

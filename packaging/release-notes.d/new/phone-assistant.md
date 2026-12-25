@@ -1,0 +1,3 @@
+- MailCraft as webmail: an assistant on the phone's pages, typed or spoken, when whoever runs the server turns it on. It reads and proposes; filing and sending wait for a touch.
+- MailCraft as webmail: signatures, a person's own or one for the whole domain filled in from a list, written as lines or brought as HTML from a signature program (docs/hestia.md).
+- A signature file (File › Signatures › File) may be one Outlook wrote, in Windows-1252 or UTF-16.

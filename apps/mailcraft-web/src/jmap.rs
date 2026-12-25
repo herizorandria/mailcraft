@@ -53,7 +53,7 @@ use wasm_bindgen::{JsCast as _, JsValue};
 use wasm_bindgen_futures::JsFuture;
 
 use crate::fetch::Fetch;
-use crate::jmap_rules::{Next, PICTURE_MS, PageAccount, again, host_told, named, no_picture, redirect_line, stopped};
+use crate::jmap_rules::{Next, PICTURE_MS, PageAccount, SIGNED, Signed, again, host_told, named, no_picture, redirect_line, sign_steps, stopped};
 use crate::push::Later;
 
 /// The most accounts a page may name.
@@ -68,6 +68,8 @@ pub(crate) struct Hook {
     secret: Option<Holds>,
     /// Where signing out is.
     sign_out: Option<String>,
+    /// What the server that serves the page keeps as the signature.
+    signature: Option<Signed>,
 }
 
 /// How the page holds the credential of its accounts.
@@ -85,7 +87,7 @@ impl Hook {
         let told = window.document()?.query_selector("meta[name=mailcraft-host]").ok().flatten();
         if let Some(told) = told.and_then(|meta| meta.get_attribute("content")).as_deref().and_then(host_told) {
             let account = PageAccount { email: told.email, session: told.session, bearer: true, name: String::new() };
-            return Some(Hook { accounts: vec![account], secret: Some(Holds::Told(told.token)), sign_out: told.sign_out });
+            return Some(Hook { accounts: vec![account], secret: Some(Holds::Told(told.token)), sign_out: told.sign_out, signature: told.signature });
         }
         let window: JsValue = window.into();
         let hook = js_sys::Reflect::get(&window, &JsValue::from_str("mailcraftJmap")).ok().filter(JsValue::is_object)?;
@@ -105,7 +107,7 @@ impl Hook {
             })
             .collect();
         let secret = field(&hook, "secret").and_then(|value| value.dyn_into::<js_sys::Function>().ok());
-        Some(Hook { accounts, secret: secret.map(|secret| Holds::Asked(hook, secret)), sign_out: None })
+        Some(Hook { accounts, secret: secret.map(|secret| Holds::Asked(hook, secret)), sign_out: None, signature: None })
     }
 
     /// Whether the page names accounts of its own.
@@ -159,6 +161,24 @@ impl Hook {
             if let Err(e) = app.execute("account.add", params) {
                 log::warn!("mailcraft-web: an account the page named couldn't be added");
                 app.status(e);
+            }
+        }
+        self.sign(app);
+    }
+}
+
+impl Hook {
+    /// The signature the server keeps is in File › Signatures, as it is there now.
+    fn sign(&self, app: &mut MailApp) {
+        let (Some(s), Some(p)) = (&self.signature, self.accounts.first()) else { return };
+        let mailbox = &app.session.mailbox;
+        let Some(a) = mailbox.accounts.iter().find(|a| a.email.trim().eq_ignore_ascii_case(&p.email)) else { return };
+        let steps = sign_steps(s, a.id.into(), mailbox.signature(SIGNED).is_some(), mailbox.signature(&a.signature).is_none());
+        for (command, params) in steps {
+            if let Err(e) = app.execute(command, params) {
+                log::warn!("mailcraft-web: the server's signature couldn't be used");
+                app.status(e);
+                return;
             }
         }
     }

@@ -471,7 +471,7 @@ impl Assistant {
         // (The desk is held for each look alone: the mailbox can be used while the model thinks.)
         let now = {
             let mut desk = lock(&s.desk);
-            let mut p = Phone { w: Work::new(&mut desk, s, smtp), french, helped: true };
+            let mut p = Phone { w: Work::new(&mut desk, s, smtp), french, helped: true, signatures: None };
             let folders: Vec<String> = p.places().map_err(mail_only)?.into_iter().map(|f| f.name).take(100).collect();
             let open = if talk.about.is_empty() { None } else { Some(talk.number(&talk.about.clone())) };
             json!({"time": p.when(mailcraft_time::now(), true), "owner": s.email, "openMessage": open, "folders": folders})
@@ -525,7 +525,7 @@ impl Assistant {
         let mut desk = lock(&s.desk);
         // (Signed out by the mail server in the meantime: said as that, not to the model.)
         desk.open(&s.email, s.password.as_str()).map(|_| ()).map_err(Stop::Mail)?;
-        let mut p = Phone { w: Work::new(&mut desk, s, smtp), french, helped: true };
+        let mut p = Phone { w: Work::new(&mut desk, s, smtp), french, helped: true, signatures: None };
         let done = match call["function"]["name"].as_str().unwrap_or_default() {
             "look_for" => look_for(&mut p, talk, &a),
             "read" => read(&mut p, talk, &a),

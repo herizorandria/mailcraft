@@ -4,6 +4,8 @@
 
 use serde_json::json;
 
+use crate::signatures::Signature;
+
 pub const STYLE: &str = "\
 :root{color-scheme:light dark}\
 body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;background:#f3f4f7;color:#1c2130}\
@@ -71,8 +73,14 @@ pub fn sign_in(french: bool, email: &str, no: Option<No>) -> String {
 }
 
 /// `index.html` for the person signed in: the app reads whom to open, and with what, from it.
-pub fn app(index: &str, email: &str, token: &str, origin: &str) -> String {
-    let told = json!({"email": email, "session": format!("{origin}/jmap/session"), "token": token, "signOut": "sign-out"}).to_string();
+///
+/// With `signature`, what they sign with too (`Some(None)`: nothing, any more).
+pub fn app(index: &str, email: &str, token: &str, origin: &str, signature: Option<Option<Signature>>) -> String {
+    let mut told = json!({"email": email, "session": format!("{origin}/jmap/session"), "token": token, "signOut": "sign-out"});
+    if let Some(s) = signature {
+        told["signature"] = s.map_or(json!({}), |s| json!({"html": s.html, "text": s.text(), "company": s.company}));
+    }
+    let told = told.to_string();
     let meta = format!("<meta name=\"mailcraft-host\" content=\"{}\">", escape(&told));
     match index.split_once("</head>") {
         Some((head, rest)) => format!("{head}{meta}</head>{rest}"),

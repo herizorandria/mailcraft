@@ -10,12 +10,14 @@ on:
     paths:
       - "apps/mailcraft-webmail/**"
       - "apps/mailcraft-web/**"
+      - "apps/mailcraft-voice/**"
       - "packaging/hestia/**"
       - ".github/workflows/hestia.yml"
 
   pull_request:
     paths:
       - "apps/mailcraft-webmail/**"
+      - "apps/mailcraft-voice/**"
       - "packaging/hestia/**"
       - ".github/workflows/hestia.yml"
 
@@ -58,6 +60,8 @@ jobs:
         env:
           TRUNK_OFFLINE: "true"
         run: bash packaging/web/build.sh
+      - name: Build the microphone of the phone's pages
+        run: bash packaging/hestia/voice.sh dist/web
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hestia-site

@@ -94,6 +94,7 @@ pub const TABLE: &[(&str, Class)] = &[
     ("cli", Class::Exempt),
     ("web", Class::Exempt),
     ("webmail", Class::Exempt),
+    ("voice", Class::Exempt),
     ("xtask", Class::Exempt),
 ];
 
