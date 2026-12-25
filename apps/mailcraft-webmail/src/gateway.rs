@@ -9,7 +9,7 @@ use crate::imap::{Desk, Trouble};
 use crate::pages::{self, No};
 use crate::sessions::{Session, Sessions, digest, lock};
 use crate::site::Site;
-use crate::{api, mail, phone};
+use crate::{api, ask, mail, phone};
 
 /// The most a request may be: a call of the API, and a message to be sent.
 pub const MAX_API: usize = 8 << 20;
@@ -106,11 +106,12 @@ pub struct Gateway {
     smtp: u16,
     site: Site,
     sessions: Sessions,
+    pub assistant: Option<ask::Assistant>,
 }
 
 impl Gateway {
     pub fn new(imap: u16, smtp: u16, site: Site) -> Gateway {
-        Gateway { imap, smtp, site, sessions: Sessions::default() }
+        Gateway { imap, smtp, site, sessions: Sessions::default(), assistant: None }
     }
 
     pub fn sweep(&self) {
@@ -134,7 +135,7 @@ impl Gateway {
                 if r.method != "GET" && !(r.method == "POST" && own_form(r)) {
                     return Response::text(403, "the form must come from this site");
                 }
-                let answer = phone::handle(r, &s, self.smtp, french(r));
+                let answer = phone::handle(r, &s, self.smtp, french(r), self.assistant.as_ref(), self.site.files.contains_key("voice.js"));
                 if answer.status == 401 {
                     self.sessions.end(&s);
                     return Response::to("/");

@@ -10,6 +10,7 @@ use mailcraft_time::DateTime;
 use serde_json::{Map, Value, json};
 
 use crate::api::{ACCOUNT, Done, Fault, Work};
+use crate::ask::Assistant;
 use crate::gateway::{Request, Response, form};
 use crate::imap::{Trouble, folder_id};
 use crate::pages::escape;
@@ -45,7 +46,7 @@ pub fn open_file(path: &str) -> Option<Response> {
 }
 
 /// Why a page couldn't be made.
-enum No {
+pub enum No {
     NotFound,
     Server(Trouble),
 }
@@ -65,19 +66,27 @@ impl From<Trouble> for No {
     }
 }
 
-type Made = Result<Response, No>;
+pub type Made = Result<Response, No>;
 
-struct Phone<'a> {
-    w: Work<'a>,
-    french: bool,
+pub struct Phone<'a> {
+    pub w: Work<'a>,
+    pub french: bool,
+    /// Whether there is an assistant to ask.
+    pub helped: bool,
 }
 
-pub fn handle(r: &Request, s: &Session, smtp: u16, french: bool) -> Response {
+pub fn handle(r: &Request, s: &Session, smtp: u16, french: bool, assistant: Option<&Assistant>, voice: bool) -> Response {
     if let Some(open) = open_file(&r.path) {
         return open;
     }
+    if let Some(rest) = r.path.strip_prefix("/m/ask") {
+        return match assistant {
+            Some(a) => crate::ask_pages::handle(a, r, rest, s, smtp, french, voice),
+            None => Response::to("/m/"),
+        };
+    }
     let mut desk = lock(&s.desk);
-    let mut p = Phone { w: Work::new(&mut desk, s, smtp), french };
+    let mut p = Phone { w: Work::new(&mut desk, s, smtp), french, helped: assistant.is_some() };
     let sorry = |status, fr: &'static str, en: &'static str| {
         let text = if french { fr } else { en };
         let main = format!(
@@ -95,11 +104,11 @@ pub fn handle(r: &Request, s: &Session, smtp: u16, french: bool) -> Response {
     }
 }
 
-fn shown(status: u16, html: String) -> Response {
+pub fn shown(status: u16, html: String) -> Response {
     Response::new(status, "text/html; charset=utf-8", html).with("content-security-policy", CSP).with("x-frame-options", "DENY")
 }
 
-fn args(v: Value) -> Map<String, Value> {
+pub fn args(v: Value) -> Map<String, Value> {
     match v {
         Value::Object(mut m) => {
             m.insert("accountId".into(), json!(ACCOUNT));
@@ -111,23 +120,23 @@ fn args(v: Value) -> Map<String, Value> {
 
 /// One folder, as the pages name it.
 #[derive(Clone)]
-struct Place {
-    id: String,
-    name: String,
-    role: String,
-    under: bool,
-    unread: u64,
+pub struct Place {
+    pub id: String,
+    pub name: String,
+    pub role: String,
+    pub under: bool,
+    pub unread: u64,
 }
 
 /// One line of a list.
-struct Row {
-    id: String,
-    about: Message,
-    preview: String,
-    at: i64,
-    seen: bool,
-    flagged: bool,
-    files: bool,
+pub struct Row {
+    pub id: String,
+    pub about: Message,
+    pub preview: String,
+    pub at: i64,
+    pub seen: bool,
+    pub flagged: bool,
+    pub files: bool,
 }
 
 /// A header as [`mail::email_get`] gives it, read.
@@ -142,12 +151,20 @@ fn head(v: &Value) -> Message {
     mailcraft_mime::parse(format!("{lines}\r\n").as_bytes())
 }
 
-fn name(a: &Address) -> &str {
+pub fn name(a: &Address) -> &str {
     if a.name.is_empty() { &a.email } else { &a.name }
 }
 
+/// What a message shows, as text: what stands beside its HTML may say something else.
+pub fn words(m: &Message) -> String {
+    match &m.body.html {
+        Some(html) => mailcraft_html::blocks_to_text(&mailcraft_html::parse(html)),
+        None => m.body.text.clone(),
+    }
+}
+
 /// The addresses somebody typed: `Rado <rado@example.org>, vola@example.org`.
-fn addresses(typed: &str) -> Vec<Address> {
+pub fn addresses(typed: &str) -> Vec<Address> {
     let line: String = typed
         .chars()
         .map(|c| {
@@ -210,7 +227,7 @@ fn file_name(t: &str) -> String {
 }
 
 impl Phone<'_> {
-    fn say(&self, fr: &'static str, en: &'static str) -> &'static str {
+    pub fn say(&self, fr: &'static str, en: &'static str) -> &'static str {
         if self.french { fr } else { en }
     }
 
@@ -235,7 +252,7 @@ impl Phone<'_> {
         }
     }
 
-    fn places(&mut self) -> Result<Vec<Place>, No> {
+    pub fn places(&mut self) -> Result<Vec<Place>, No> {
         let all = mail::mailbox_get(&mut self.w, &args(json!({"ids": null})))?;
         let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
         let mut out: Vec<Place> = all["list"]
@@ -263,14 +280,14 @@ impl Phone<'_> {
     }
 
     /// The id of the mailbox with this role.
-    fn role(&mut self, role: &str) -> Result<Option<String>, No> {
+    pub fn role(&mut self, role: &str) -> Result<Option<String>, No> {
         if self.w.desk.folders.is_empty() {
             self.places()?;
         }
         Ok(self.w.desk.folders.iter().find(|f| f.role == Some(role)).map(|f| f.id.clone()))
     }
 
-    fn when(&self, at: i64, whole: bool) -> String {
+    pub fn when(&self, at: i64, whole: bool) -> String {
         let local = |t: i64| DateTime::from_timestamp(t, mailcraft_time::local_offset_minutes(t));
         let (t, now) = (local(at), local(mailcraft_time::now()));
         let time = format!("{:02}:{:02}", t.hour, t.minute);
@@ -351,6 +368,9 @@ impl Phone<'_> {
         let on =
             if (n + 1) * A_PAGE < total { format!("<a href=\"{}\">{} →</a>", to(n + 1), self.say("Plus anciens", "Older")) } else { String::new() };
         main.push_str(&format!("<nav class=\"pages\">{back}{on}</nav><a class=\"write\" href=\"/m/new\">✎ {}</a>", self.say("Écrire", "Write")));
+        if self.helped {
+            main.push_str(&format!("<a class=\"write ai\" href=\"/m/ask\">✨ {}</a>", self.say("Demander à l'IA", "Ask the AI")));
+        }
         let count = if here.unread > 0 { format!(" ({})", here.unread) } else { String::new() };
         let bar = format!(
             "<a href=\"/m/folders\" aria-label=\"{}\">☰</a><h1>{}{count}</h1><a href=\"/m/f/{id}?find=1\" aria-label=\"{}\">🔍</a><a href=\"/m/f/{id}\" aria-label=\"{}\">↻</a>",
@@ -362,7 +382,7 @@ impl Phone<'_> {
         Ok(shown(200, page(self.french, &format!("{}{count}", here.name), &bar, &main)))
     }
 
-    fn rows(&mut self, ids: &Value) -> Result<Vec<Row>, No> {
+    pub fn rows(&mut self, ids: &Value) -> Result<Vec<Row>, No> {
         let wanted = ["id", "keywords", "receivedAt", "hasAttachment", "preview", "headers"];
         let got = mail::email_get(&mut self.w, &args(json!({"ids": ids, "properties": wanted})))?;
         let at = |t: &str| {
@@ -407,13 +427,13 @@ impl Phone<'_> {
     }
 
     /// The whole of a message; its name only when it is one.
-    fn whole(&mut self, id: &str) -> Result<(Message, String), No> {
+    pub fn whole(&mut self, id: &str) -> Result<(Message, String), No> {
         let folder = crate::imap::place(id).ok_or(No::NotFound)?.0;
         let bytes = mail::blob(self.w.desk, self.w.session, id)?.ok_or(No::NotFound)?;
         Ok((mailcraft_mime::parse(&bytes), folder))
     }
 
-    fn set(&mut self, id: &str, patch: Value) -> Done {
+    pub fn set(&mut self, id: &str, patch: Value) -> Done {
         mail::email_set(&mut self.w, &args(json!({"update": {id: patch}})))
     }
 
@@ -446,6 +466,11 @@ impl Phone<'_> {
             main.push_str(&format!("<a href=\"/m/e/{id}/all\">{}</a>", self.say("À tous", "Reply all")));
         }
         main.push_str(&format!("<a href=\"/m/e/{id}/forward\">{}</a></div>", self.say("Transférer", "Forward")));
+        if self.helped {
+            let end = main.trim_end_matches("</div>").len();
+            main.truncate(end);
+            main.push_str(&format!("<a class=\"soft\" href=\"/m/ask?about={id}\">✨ {}</a></div>", self.say("IA", "AI")));
+        }
 
         let role = places.iter().find(|p| p.id == folder).map(|p| p.role.clone()).unwrap_or_default();
         main.push_str(&format!("<form class=\"act\" method=\"post\" action=\"/m/e/{id}/do\">"));
@@ -541,6 +566,12 @@ impl Phone<'_> {
     }
 
     fn answering(&mut self, id: &str, how: &str) -> Made {
+        let (m, files) = self.answer_to(id, how)?;
+        Ok(self.writing(id, how, &m, &files, None))
+    }
+
+    /// How an answer to `id` begins (`how`: `reply`, `all`, `forward`), and the files it takes along.
+    pub fn answer_to(&mut self, id: &str, how: &str) -> Result<(Message, Vec<String>), No> {
         let (m, _) = self.whole(id)?;
         let me = self.w.session.email.clone();
         let mine = |a: &Address| a.email.eq_ignore_ascii_case(&me);
@@ -561,21 +592,16 @@ impl Phone<'_> {
         }
         let when = self.when(m.date, true);
         let who = name(&m.from).to_string();
-        // (What was shown is what is quoted: the text beside the HTML may say something else.)
-        let words = match &m.body.html {
-            Some(html) => mailcraft_html::blocks_to_text(&mailcraft_html::parse(html)),
-            None => m.body.text.clone(),
-        };
-        let text: String = words.chars().take(MOST_QUOTED).collect();
+        let text: String = words(&m).chars().take(MOST_QUOTED).collect();
         let quoted: String = text.lines().map(|l| format!("> {l}\n")).collect();
         let first = if self.french { format!("Le {when}, {who} a écrit :") } else { format!("On {when}, {who} wrote:") };
         out.body.text = format!("\n\n{first}\n{quoted}");
         let files: Vec<String> = if how == "forward" { m.attachments.iter().map(|a| file_name(&a.name)).collect() } else { Vec::new() };
-        Ok(self.writing(id, how, &out, &files, None))
+        Ok((out, files))
     }
 
     /// The page a message is written on; `no`: why it hasn't gone.
-    fn writing(&self, about: &str, how: &str, m: &Message, files: &[String], no: Option<&str>) -> Response {
+    pub fn writing(&self, about: &str, how: &str, m: &Message, files: &[String], no: Option<&str>) -> Response {
         let list = |l: &[Address]| {
             escape(
                 &l.iter()

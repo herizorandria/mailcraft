@@ -4339,6 +4339,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "mailcraft-voice"
+version = "0.19.0"
+dependencies = [
+ "js-sys",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "mailcraft-web"
 version = "0.19.0"
 dependencies = [
@@ -4367,10 +4377,12 @@ version = "0.19.0"
 dependencies = [
  "axum",
  "flate2",
+ "mailcraft-assistant",
  "mailcraft-html",
  "mailcraft-jmap",
  "mailcraft-mime",
  "mailcraft-model",
+ "mailcraft-net",
  "mailcraft-proto",
  "mailcraft-time",
  "ring",

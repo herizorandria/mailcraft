@@ -11,8 +11,8 @@ use axum::extract::{Request as Asked, State};
 use axum::http::{HeaderName, HeaderValue, Response as Answer, StatusCode};
 use axum::routing::any;
 
-use crate::Listen;
 use crate::gateway::{Gateway, MAX_API, MAX_UPLOAD, Request, Response};
+use crate::{Listen, ask};
 
 /// How long a request has to arrive, once it has begun.
 const ARRIVES: Duration = Duration::from_secs(120);
@@ -86,7 +86,13 @@ async fn answer(State(gateway): State<Arc<Gateway>>, asked: Asked) -> Answer<Bod
     let (head, body) = asked.into_parts();
     let path = head.uri.path().to_string();
     let query = head.uri.query().unwrap_or_default().to_string();
-    let most = if path.starts_with("/jmap/upload/") || path == "/m/send" { MAX_UPLOAD } else { MAX_API };
+    let most = if path.starts_with("/jmap/upload/") || path == "/m/send" {
+        MAX_UPLOAD
+    } else if path == "/m/ask/voice" {
+        ask::MOST_SOUND
+    } else {
+        MAX_API
+    };
     let body = match tokio::time::timeout(ARRIVES, to_bytes(body, most)).await {
         Ok(Ok(body)) => body.to_vec(),
         Ok(Err(_)) => return into(Response::text(413, "too large")),
