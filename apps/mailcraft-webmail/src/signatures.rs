@@ -43,7 +43,6 @@ impl Signature {
             content_id: p.content_id,
             inline: true,
             data: p.data,
-            ..Attachment::default()
         };
         (html, pictures.into_iter().map(part).collect())
     }
