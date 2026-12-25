@@ -15,7 +15,7 @@ type Jobs = Rc<RefCell<Vec<Job>>>;
 fn app(enabled: bool) -> (MailApp, Jobs) {
     let jobs: Jobs = Default::default();
     let taken = jobs.clone();
-    let host = Host { run: Box::new(move |job| taken.borrow_mut().push(job)), record: None, models: Box::new(|_| channel().1) };
+    let host = Host { run: Box::new(move |job| taken.borrow_mut().push(job)), record: None, speak: None, models: Box::new(|_| channel().1) };
     let session = Session::at(mailcraft_engine::sample::mailbox(1_791_993_600, 0), 1_791_993_600, 0);
     let mut app = MailApp::new(session, Services { assistant: Some(host), ..Default::default() });
     app.autosave = false;
@@ -152,4 +152,44 @@ fn a_server_that_ended_the_sign_in_is_gone_back_to_by_the_owner() {
     assert!(matches!(&app.dialog, Some(crate::dialogs::Dialog::Confirm { command, .. }) if command == "ui.webSignIn"));
     app.execute("ui.webSignIn", json!({})).unwrap();
     assert!(went.get());
+}
+
+#[test]
+fn an_answer_is_read_aloud_only_when_the_owner_wants_it_and_stops_with_the_next_request() {
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+    struct Reading(Rc<Cell<i32>>);
+    impl Speaking for Reading {
+        fn going(&mut self) -> bool {
+            true
+        }
+    }
+    impl Drop for Reading {
+        fn drop(&mut self) {
+            self.0.set(self.0.get() - 1);
+        }
+    }
+    let (mut app, jobs) = app(true);
+    let (going, said) = (Rc::new(Cell::new(0)), Rc::new(RefCell::new(Vec::new())));
+    let (count, heard) = (going.clone(), said.clone());
+    app.services.assistant.as_mut().unwrap().speak = Some(Box::new(move |text, language| {
+        count.set(count.get() + 1);
+        heard.borrow_mut().push((text.to_string(), language.to_string()));
+        Some(Box::new(Reading(count.clone())))
+    }));
+    let ctx = egui::Context::default();
+    let turn = |app: &mut MailApp| {
+        app.execute("ui.assistant", json!({"prompt": "hello"})).unwrap();
+        let job = jobs.borrow_mut().pop().unwrap();
+        job.events.send(Event::Reply("Trois mails.".into())).unwrap();
+        poll(app, &ctx);
+    };
+    turn(&mut app);
+    assert!(said.borrow().is_empty(), "off until it is turned on");
+    app.ui.assistant.speak = true;
+    app.ui.assistant.language = "fr".into();
+    turn(&mut app);
+    assert_eq!((said.borrow().as_slice(), going.get()), ([("Trois mails.".to_string(), "fr".to_string())].as_slice(), 1));
+    app.execute("ui.assistant", json!({"prompt": "again"})).unwrap();
+    assert_eq!(going.get(), 0);
 }

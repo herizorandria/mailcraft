@@ -15,6 +15,7 @@ workspace = true
 
 [dependencies]
 mailcraft-proto = { workspace = true }
+mailcraft-html = { workspace = true }
 mailcraft-mime = { workspace = true }
 mailcraft-model = { workspace = true }
 mailcraft-time = { workspace = true }

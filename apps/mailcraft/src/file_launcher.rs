@@ -139,7 +139,7 @@ fn open_as_line(path: &Path) -> Option<OsString> {
 /// A program in Windows' System32 folder, under `system_root` (`%SystemRoot%`) when that is an
 /// absolute path, else under `C:\Windows`, so that the program is never looked for in the
 /// current folder or along `PATH`.
-fn system32_program(system_root: Option<OsString>, program: &str) -> PathBuf {
+pub(crate) fn system32_program(system_root: Option<OsString>, program: &str) -> PathBuf {
     let root = system_root.map(PathBuf::from).filter(|r| absolute_for(Opener::Explorer, r)).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
     let mut whole = root.into_os_string();
     whole.push(r"\System32\");

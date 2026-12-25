@@ -6446,7 +6446,7 @@ msgstr "טיוטה"
 
 #. interface
 #: crates/ui-egui/src/assistant.rs
-msgid "Draft a reply to this message"
+msgid "Draft a reply to this message, in my style"
 msgstr ""
 
 #. interface
@@ -7735,6 +7735,11 @@ msgstr "המשך טיפול."
 msgid "Follow up. Due {date}"
 msgstr "המשך טיפול. תאריך יעד: {date}"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Follow-ups"
+msgstr ""
+
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
@@ -8243,6 +8248,11 @@ msgstr "הדף של GitHub פתוח: יש לבדוק את הפרטים ולאח�
 #, fuzzy
 msgid "Give it a title first"
 msgstr "יש להזין כותרת תחילה"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Give me my morning summary: what is urgent, my meetings, my tasks, and who is waiting for whom."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -10685,6 +10695,11 @@ msgid "List Senders and Dates"
 msgstr ""
 
 #. command label
+#: crates/engine/src/cmd/mail.rs
+msgid "List Sent Mail Without an Answer"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy
 msgid "List Tasks"
@@ -10785,6 +10800,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/assistant.rs
 msgid "Looking at who fills the folder"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Looking at your day"
 msgstr ""
 
 #. interface
@@ -12648,6 +12668,11 @@ msgstr "הכתובת שלי בשדה ״אל״ או ״עותק״"
 #, fuzzy
 msgid "My address isn't in To"
 msgstr "הכתובת שלי אינה בשדה ״אל״"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "My morning"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -16319,6 +16344,11 @@ msgid "Read again for each new message. If unavailable, the usual signature is u
 msgstr "נקרא מחדש עבור כל הודעה חדשה. אם הקובץ אינו זמין, נעשה שימוש בחתימה הרגילה."
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Read answers aloud"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Read on top"
@@ -16374,6 +16404,11 @@ msgstr ""
 #, fuzzy
 msgid "Reading accounts from GNOME…"
 msgstr "קריאת חשבונות מ-GNOME…"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Reading how you write"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
@@ -20255,6 +20290,16 @@ msgstr "מיון"
 msgid "Sort by"
 msgstr "מיון לפי"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Sort my new mail into Urgent, To Answer and Later."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Sort new mail"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
 #, fuzzy
@@ -20495,6 +20540,11 @@ msgid "Stop processing more rules"
 msgstr "הפסקת עיבוד כללים נוספים"
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Stop reading answers aloud"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Stop this Send/Receive; what has arrived stays"
@@ -20666,11 +20716,6 @@ msgstr "הצע נמענים"
 #, fuzzy
 msgid "Suggestions"
 msgstr "הצעות"
-
-#. interface
-#: crates/ui-egui/src/assistant.rs
-msgid "Summarise my unread mail"
-msgstr ""
 
 #. date and time, name
 #: crates/i18n/src/date.rs crates/time/src/lib.rs
@@ -26823,6 +26868,11 @@ msgstr "המארגן הוא שקובע אם היא תתקיים באופן מק�
 msgid "Which keys your GnuPG trusts fully, last read: {when}. It is read again when MailCraft comes back to the front, and by Refresh."
 msgstr "המפתחות שבהם GnuPG נותן אמון מלא, נקראו לאחרונה: {when}. הרשימה תיקרא שוב כש־MailCraft יחזור לחזית, ובלחיצה על ״רענון״."
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Which of my sent messages have had no answer?"
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -27019,6 +27069,11 @@ msgstr "כתיבה"
 #, fuzzy
 msgid "Write a Note with the Response…"
 msgstr "כתיבת הערה עם התשובה…"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Write a friendly reminder to those who haven't answered me"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs

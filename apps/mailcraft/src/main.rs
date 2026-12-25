@@ -137,6 +137,7 @@ mod signing_interop_tests;
 #[cfg(test)]
 mod signing_tests;
 mod single_instance;
+mod speech;
 mod spelling;
 mod system_locale;
 mod system_motion;

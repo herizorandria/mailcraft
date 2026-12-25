@@ -57,11 +57,14 @@ pub struct Config {
     pub voice_model: String,
     /// The language spoken (`fr`), told to the transcriber; empty: it finds out.
     pub language: String,
+    /// Answers are read aloud, by the system's own voice.
+    pub speak: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        let mut c = Config { enabled: false, base: String::new(), model: String::new(), voice_model: String::new(), language: String::new() };
+        let mut c =
+            Config { enabled: false, base: String::new(), model: String::new(), voice_model: String::new(), language: String::new(), speak: false };
         if let Some(first) = PRESETS.first() {
             c.take(first);
         }

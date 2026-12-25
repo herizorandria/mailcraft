@@ -5370,7 +5370,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/assistant.rs
-msgid "Draft a reply to this message"
+msgid "Draft a reply to this message, in my style"
 msgstr ""
 
 #. interface
@@ -6434,6 +6434,11 @@ msgstr ""
 msgid "Follow up. Due {date}"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Follow-ups"
+msgstr ""
+
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
 msgid "Font"
@@ -6855,6 +6860,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "Give it a title first"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Give me my morning summary: what is urgent, my meetings, my tasks, and who is waiting for whom."
 msgstr ""
 
 #. interface
@@ -8883,6 +8893,11 @@ msgid "List Senders and Dates"
 msgstr ""
 
 #. command label
+#: crates/engine/src/cmd/mail.rs
+msgid "List Sent Mail Without an Answer"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/tasks.rs
 msgid "List Tasks"
 msgstr ""
@@ -8970,6 +8985,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/assistant.rs
 msgid "Looking at who fills the folder"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Looking at your day"
 msgstr ""
 
 #. interface
@@ -10521,6 +10541,11 @@ msgstr ""
 #. name
 #: crates/ui-egui/src/forms.rs
 msgid "My address isn't in To"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "My morning"
 msgstr ""
 
 #. interface
@@ -13572,6 +13597,11 @@ msgid "Read again for each new message. If unavailable, the usual signature is u
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Read answers aloud"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 msgid "Read on top"
 msgstr ""
@@ -13616,6 +13646,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 msgid "Reading accounts from GNOME…"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Reading how you write"
 msgstr ""
 
 #. interface
@@ -16828,6 +16863,16 @@ msgstr ""
 msgid "Sort by"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Sort my new mail into Urgent, To Answer and Later."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Sort new mail"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
 msgid "Sound, vibration and lock screen, in the phone's settings"
@@ -17029,6 +17074,11 @@ msgid "Stop processing more rules"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Stop reading answers aloud"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/sync_panel.rs
 msgid "Stop this Send/Receive; what has arrived stays"
 msgstr ""
@@ -17171,11 +17221,6 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
 msgid "Suggestions"
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/assistant.rs
-msgid "Summarise my unread mail"
 msgstr ""
 
 #. date and time, name
@@ -22308,6 +22353,11 @@ msgstr ""
 msgid "Which keys your GnuPG trusts fully, last read: {when}. It is read again when MailCraft comes back to the front, and by Refresh."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Which of my sent messages have had no answer?"
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 msgid "Who has answered, and how"
@@ -22467,6 +22517,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 msgid "Write a Note with the Response…"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Write a friendly reminder to those who haven't answered me"
 msgstr ""
 
 #. interface

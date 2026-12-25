@@ -1,0 +1,724 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The mailbox on a phone, under `/m/`: pages without a script, light on a slow connection, which
+//! Android and iPhone put on the home screen as an app. They do what the API does, with the same
+//! functions, for who has the cookie; what changes something is a form of this site's own
+//! ([`crate::gateway`] looks at that before it comes here).
+
+use mailcraft_mime::{Address, Attachment, Body, Message, WriteOptions};
+use mailcraft_time::DateTime;
+use serde_json::{Map, Value, json};
+
+use crate::api::{ACCOUNT, Done, Fault, Work};
+use crate::gateway::{Request, Response, form};
+use crate::imap::{Trouble, folder_id};
+use crate::pages::escape;
+use crate::phone_pages::{STYLE, body, encode, page, picture, plain};
+use crate::sessions::{Session, lock};
+use crate::{mail, send};
+
+/// The messages of one page of a list, and the most files one message is sent with.
+const A_PAGE: usize = 25;
+const MOST_FILES: usize = 20;
+/// The most of what a reply quotes (characters).
+const MOST_QUOTED: usize = 50_000;
+
+const CSP: &str =
+    "default-src 'none'; style-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
+/// What is given to anybody: the look, the name and the icons.
+pub fn open_file(path: &str) -> Option<Response> {
+    let kept = |kind: &str, body: &[u8]| Some(Response::new(200, kind, body).with("cache-control", "public, max-age=86400"));
+    match path {
+        "/m/style.css" => kept("text/css; charset=utf-8", STYLE.as_bytes()),
+        "/m/icon-128.png" => kept("image/png", include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/io.github.billsecond.mailcraft.png")),
+        "/m/icon-256.png" => kept("image/png", include_bytes!("../../../assets/app-icon/hicolor/256x256/apps/io.github.billsecond.mailcraft.png")),
+        "/m/icon-512.png" => kept("image/png", include_bytes!("../../../assets/app-icon/hicolor/512x512/apps/io.github.billsecond.mailcraft.png")),
+        "/m/app.webmanifest" => {
+            let icon = |n: u16| json!({"src": format!("/m/icon-{n}.png"), "sizes": format!("{n}x{n}"), "type": "image/png"});
+            let about = json!({"id": "/m/", "name": "MailCraft", "short_name": "MailCraft", "start_url": "/m/", "scope": "/", "display": "standalone",
+                "background_color": "#ffffff", "theme_color": "#1f5fc4", "icons": [icon(128), icon(256), icon(512)]});
+            kept("application/manifest+json", about.to_string().as_bytes())
+        }
+        _ => None,
+    }
+}
+
+/// Why a page couldn't be made.
+enum No {
+    NotFound,
+    Server(Trouble),
+}
+
+impl From<Fault> for No {
+    fn from(f: Fault) -> No {
+        match f {
+            Fault::Server(t) => No::Server(t),
+            Fault::Method(_, why) => No::Server(Trouble::Said(why)),
+        }
+    }
+}
+
+impl From<Trouble> for No {
+    fn from(t: Trouble) -> No {
+        No::Server(t)
+    }
+}
+
+type Made = Result<Response, No>;
+
+struct Phone<'a> {
+    w: Work<'a>,
+    french: bool,
+}
+
+pub fn handle(r: &Request, s: &Session, smtp: u16, french: bool) -> Response {
+    if let Some(open) = open_file(&r.path) {
+        return open;
+    }
+    let mut desk = lock(&s.desk);
+    let mut p = Phone { w: Work::new(&mut desk, s, smtp), french };
+    let sorry = |status, fr: &'static str, en: &'static str| {
+        let text = if french { fr } else { en };
+        let main = format!(
+            "<p class=\"said no\" role=\"alert\">{text}</p><p class=\"pad\"><a href=\"/m/\">{}</a></p>",
+            if french { "Réessayer" } else { "Try again" }
+        );
+        shown(status, page(french, "MailCraft", "<h1>MailCraft</h1>", &main))
+    };
+    match p.answer(r) {
+        Ok(a) => a,
+        Err(No::NotFound) => sorry(404, "Ce message ou ce dossier n'est plus là.", "This message or folder is no longer there."),
+        Err(No::Server(Trouble::Refused)) => Response::text(401, ""),
+        Err(No::Server(Trouble::Down)) => sorry(503, "Le serveur de messagerie ne répond pas.", "The mail server doesn't answer."),
+        Err(No::Server(Trouble::Said(_))) => sorry(500, "Le serveur de messagerie a refusé cette demande.", "The mail server refused this request."),
+    }
+}
+
+fn shown(status: u16, html: String) -> Response {
+    Response::new(status, "text/html; charset=utf-8", html).with("content-security-policy", CSP).with("x-frame-options", "DENY")
+}
+
+fn args(v: Value) -> Map<String, Value> {
+    match v {
+        Value::Object(mut m) => {
+            m.insert("accountId".into(), json!(ACCOUNT));
+            m
+        }
+        _ => Map::new(),
+    }
+}
+
+/// One folder, as the pages name it.
+#[derive(Clone)]
+struct Place {
+    id: String,
+    name: String,
+    role: String,
+    under: bool,
+    unread: u64,
+}
+
+/// One line of a list.
+struct Row {
+    id: String,
+    about: Message,
+    preview: String,
+    at: i64,
+    seen: bool,
+    flagged: bool,
+    files: bool,
+}
+
+/// A header as [`mail::email_get`] gives it, read.
+fn head(v: &Value) -> Message {
+    let lines: String = v["headers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|h| format!("{}:{}\r\n", h["name"].as_str().unwrap_or_default(), h["value"].as_str().unwrap_or_default()))
+        .filter(|l| !l.to_ascii_lowercase().starts_with("content-"))
+        .collect();
+    mailcraft_mime::parse(format!("{lines}\r\n").as_bytes())
+}
+
+fn name(a: &Address) -> &str {
+    if a.name.is_empty() { &a.email } else { &a.name }
+}
+
+/// The addresses somebody typed: `Rado <rado@example.org>, vola@example.org`.
+fn addresses(typed: &str) -> Vec<Address> {
+    let line: String = typed
+        .chars()
+        .map(|c| {
+            if c == ';' {
+                ','
+            } else if c.is_control() {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
+    mailcraft_mime::parse(format!("To: {line}\r\n\r\n").as_bytes()).to
+}
+
+/// One part of a form with files (RFC 7578).
+struct Part {
+    name: String,
+    file: Option<String>,
+    data: Vec<u8>,
+}
+
+fn find(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
+    hay.get(from..)?.windows(needle.len().max(1)).position(|w| w == needle).map(|at| at + from)
+}
+
+/// The parts of a `multipart/form-data` body; `None` when it isn't one.
+fn parts(kind: &str, body: &[u8]) -> Option<Vec<Part>> {
+    let boundary = kind.split(';').skip(1).find_map(|p| p.trim().strip_prefix("boundary="))?.trim_matches('"');
+    if !kind.trim_start().to_ascii_lowercase().starts_with("multipart/form-data") || boundary.is_empty() || boundary.len() > 200 {
+        return None;
+    }
+    let line = format!("--{boundary}");
+    let end = format!("\r\n--{boundary}");
+    let mut at = find(body, line.as_bytes(), 0)? + line.len();
+    let mut out = Vec::new();
+    while out.len() < 40 && body.get(at..at + 2) == Some(b"\r\n") {
+        let start = at + 2;
+        let split = find(body, b"\r\n\r\n", at)?;
+        let data = split + 4;
+        let stop = find(body, end.as_bytes(), split + 2)?;
+        let about = String::from_utf8_lossy(body.get(start..split).unwrap_or_default()).into_owned();
+        let place = about.lines().find(|l| l.to_ascii_lowercase().starts_with("content-disposition:")).unwrap_or_default();
+        let value = |key: &str| {
+            let rest = place.split_once(&format!("; {key}=\""))?.1;
+            // (A browser writes `"` in a name as `%22`.)
+            Some(rest.split('"').next()?.replace("%22", "\""))
+        };
+        out.push(Part { name: value("name")?, file: value("filename"), data: body.get(data..stop).unwrap_or_default().to_vec() });
+        at = stop + end.len();
+    }
+    Some(out)
+}
+
+/// The end of a file's path, with nothing in it that a header or a folder would mind.
+fn file_name(t: &str) -> String {
+    let last = t.rsplit(['/', '\\']).next().unwrap_or_default();
+    let clean: String = last.chars().filter(|c| !c.is_control()).take(150).collect();
+    if clean.trim_matches(['.', ' ']).is_empty() { "file".into() } else { clean }
+}
+
+impl Phone<'_> {
+    fn say(&self, fr: &'static str, en: &'static str) -> &'static str {
+        if self.french { fr } else { en }
+    }
+
+    fn answer(&mut self, r: &Request) -> Made {
+        let query = form(r.query.as_bytes());
+        let asked = |key: &str| query.iter().find(|(k, _)| k == key).map(|(_, v)| v.trim()).unwrap_or_default().to_string();
+        let path: Vec<&str> = r.path.trim_start_matches('/').split('/').skip(1).filter(|p| !p.is_empty()).collect();
+        match (r.method.as_str(), path.as_slice()) {
+            ("GET", []) => self.list(&folder_id("INBOX"), &asked),
+            ("GET", ["f", id]) => self.list(id, &asked),
+            ("GET", ["folders"]) => self.folders_page(),
+            ("GET", ["new"]) => {
+                let to = Message { to: addresses(&asked("to")), ..Message::default() };
+                Ok(self.writing("", "", &to, &[], None))
+            }
+            ("GET", ["e", id]) => self.message(id),
+            ("GET", ["e", id, "file", n]) => self.file(id, n),
+            ("GET", ["e", id, how @ ("reply" | "all" | "forward")]) => self.answering(id, how),
+            ("POST", ["e", id, "do"]) => self.act(id, &form(&r.body)),
+            ("POST", ["send"]) => self.send(r),
+            _ => Err(No::NotFound),
+        }
+    }
+
+    fn places(&mut self) -> Result<Vec<Place>, No> {
+        let all = mail::mailbox_get(&mut self.w, &args(json!({"ids": null})))?;
+        let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
+        let mut out: Vec<Place> = all["list"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|f| {
+                let role = text(&f["role"]);
+                let known = match role.as_str() {
+                    "inbox" => Some(self.say("Boîte de réception", "Inbox")),
+                    "sent" => Some(self.say("Envoyés", "Sent")),
+                    "drafts" => Some(self.say("Brouillons", "Drafts")),
+                    "trash" => Some(self.say("Corbeille", "Deleted")),
+                    "junk" => Some(self.say("Indésirables", "Junk")),
+                    "archive" => Some(self.say("Archives", "Archive")),
+                    _ => None,
+                };
+                let name = known.map_or_else(|| text(&f["name"]), str::to_string);
+                Place { id: text(&f["id"]), name, role, under: f["parentId"].is_string(), unread: f["unreadEmails"].as_u64().unwrap_or(0) }
+            })
+            .collect();
+        let rank = |p: &Place| ["inbox", "drafts", "sent", "archive", "junk", "trash"].iter().position(|r| *r == p.role).unwrap_or(9);
+        out.sort_by_key(rank);
+        Ok(out)
+    }
+
+    /// The id of the mailbox with this role.
+    fn role(&mut self, role: &str) -> Result<Option<String>, No> {
+        if self.w.desk.folders.is_empty() {
+            self.places()?;
+        }
+        Ok(self.w.desk.folders.iter().find(|f| f.role == Some(role)).map(|f| f.id.clone()))
+    }
+
+    fn when(&self, at: i64, whole: bool) -> String {
+        let local = |t: i64| DateTime::from_timestamp(t, mailcraft_time::local_offset_minutes(t));
+        let (t, now) = (local(at), local(mailcraft_time::now()));
+        let time = format!("{:02}:{:02}", t.hour, t.minute);
+        let day = if self.french { format!("{:02}/{:02}/{}", t.date.day, t.date.month, t.date.year) } else { t.date.iso() };
+        match (whole, t.date == now.date) {
+            (true, _) => format!("{day} {time}"),
+            (false, true) => time,
+            (false, false) if t.date.year == now.date.year && self.french => format!("{:02}/{:02}", t.date.day, t.date.month),
+            _ => day,
+        }
+    }
+
+    fn list(&mut self, id: &str, asked: &dyn Fn(&str) -> String) -> Made {
+        let places = self.places()?;
+        let Some(here) = places.iter().find(|p| p.id == id).cloned() else { return Err(No::NotFound) };
+        let words: String = asked("q").chars().filter(|c| !c.is_control()).take(100).collect();
+        let n: usize = asked("p").parse().unwrap_or(0).min(1_000_000);
+        let mut filter = json!({"inMailbox": id});
+        if !words.is_empty() {
+            filter["text"] = json!(words);
+        }
+        let sort = json!([{"property": "receivedAt", "isAscending": false}]);
+        let found = mail::email_query(
+            &mut self.w,
+            &args(json!({"filter": filter, "sort": sort, "position": n * A_PAGE, "limit": A_PAGE, "calculateTotal": true})),
+        )?;
+        let total = found["total"].as_u64().and_then(|t| usize::try_from(t).ok()).unwrap_or(0);
+        let rows = self.rows(&found["ids"])?;
+        let outgoing = matches!(here.role.as_str(), "sent" | "drafts");
+
+        let mut main = String::new();
+        let said = match asked("ok").as_str() {
+            "sent" => self.say("Message envoyé.", "Message sent."),
+            "archive" => self.say("Message archivé.", "Message archived."),
+            "trash" => self.say("Message mis à la corbeille.", "Message deleted."),
+            "gone" => self.say("Message supprimé définitivement.", "Message deleted for good."),
+            "move" => self.say("Message déplacé.", "Message moved."),
+            _ => "",
+        };
+        if !said.is_empty() {
+            main.push_str(&format!("<p class=\"said\" role=\"status\">{said}</p>"));
+        }
+        if !words.is_empty() || asked("find") == "1" {
+            main.push_str(&format!(
+                "<form class=\"find\" action=\"/m/f/{id}\"><input type=\"search\" name=\"q\" value=\"{}\" aria-label=\"{find}\" placeholder=\"{find}\"{}><button class=\"go\">{}</button></form>",
+                escape(&words),
+                if words.is_empty() { " autofocus" } else { "" },
+                self.say("Chercher", "Search"),
+                find = self.say("Chercher dans ce dossier", "Search this folder"),
+            ));
+        }
+        main.push_str("<ul>");
+        for row in &rows {
+            let who = if outgoing { row.about.to.iter().map(name).collect::<Vec<_>>().join(", ") } else { name(&row.about.from).to_string() };
+            let (class, tag) = if row.seen { ("", "span") } else { (" class=\"new\"", "b") };
+            let subject = if row.about.subject.trim().is_empty() { self.say("(sans objet)", "(no subject)") } else { &row.about.subject };
+            main.push_str(&format!(
+                "<li{class}><a href=\"/m/e/{}\"><div class=\"top\"><{tag}>{}</{tag}>{}{}<time>{}</time></div><div class=\"s\">{}</div><div class=\"p\">{}</div></a></li>",
+                row.id,
+                escape(&who),
+                if row.flagged { "<i class=\"star\">★</i>" } else { "" },
+                if row.files { "<i class=\"n\">📎</i>" } else { "" },
+                self.when(row.at, false),
+                escape(subject),
+                escape(&row.preview.chars().take(120).collect::<String>()),
+            ));
+        }
+        main.push_str("</ul>");
+        if rows.is_empty() {
+            main.push_str(&format!(
+                "<p class=\"none\">{}</p>",
+                if words.is_empty() { self.say("Aucun message ici.", "No messages here.") } else { self.say("Rien trouvé.", "Nothing found.") }
+            ));
+        }
+        let to =
+            |page: usize| escape(&format!("/m/f/{id}?p={page}{}", if words.is_empty() { String::new() } else { format!("&q={}", encode(&words)) }));
+        let back = if n > 0 { format!("<a href=\"{}\">← {}</a>", to(n - 1), self.say("Plus récents", "Newer")) } else { "<span></span>".into() };
+        let on =
+            if (n + 1) * A_PAGE < total { format!("<a href=\"{}\">{} →</a>", to(n + 1), self.say("Plus anciens", "Older")) } else { String::new() };
+        main.push_str(&format!("<nav class=\"pages\">{back}{on}</nav><a class=\"write\" href=\"/m/new\">✎ {}</a>", self.say("Écrire", "Write")));
+        let count = if here.unread > 0 { format!(" ({})", here.unread) } else { String::new() };
+        let bar = format!(
+            "<a href=\"/m/folders\" aria-label=\"{}\">☰</a><h1>{}{count}</h1><a href=\"/m/f/{id}?find=1\" aria-label=\"{}\">🔍</a><a href=\"/m/f/{id}\" aria-label=\"{}\">↻</a>",
+            self.say("Dossiers", "Folders"),
+            escape(&here.name),
+            self.say("Chercher", "Search"),
+            self.say("Actualiser", "Refresh"),
+        );
+        Ok(shown(200, page(self.french, &format!("{}{count}", here.name), &bar, &main)))
+    }
+
+    fn rows(&mut self, ids: &Value) -> Result<Vec<Row>, No> {
+        let wanted = ["id", "keywords", "receivedAt", "hasAttachment", "preview", "headers"];
+        let got = mail::email_get(&mut self.w, &args(json!({"ids": ids, "properties": wanted})))?;
+        let at = |t: &str| {
+            let (day, time) = t.trim_end_matches('Z').split_once('T')?;
+            let (hour, minute, second) = mailcraft_time::parse_time(time)?;
+            Some(DateTime::new(mailcraft_time::Date::parse_iso(day)?, hour, minute, second)?.to_timestamp(0))
+        };
+        let rows = got["list"].as_array().into_iter().flatten().map(|v| Row {
+            id: v["id"].as_str().unwrap_or_default().to_string(),
+            about: head(v),
+            preview: v["preview"].as_str().unwrap_or_default().to_string(),
+            at: v["receivedAt"].as_str().and_then(at).unwrap_or(0),
+            seen: v["keywords"]["$seen"] == true,
+            flagged: v["keywords"]["$flagged"] == true,
+            files: v["hasAttachment"] == true,
+        });
+        Ok(rows.collect())
+    }
+
+    fn folders_page(&mut self) -> Made {
+        let mut main = String::from("<ul>");
+        for f in self.places()? {
+            let count = if f.unread > 0 { format!("<b class=\"n\">{}</b>", f.unread) } else { String::new() };
+            let indent = if f.under { "&emsp;" } else { "" };
+            main.push_str(&format!(
+                "<li><a href=\"/m/f/{}\"><div class=\"top\"><span>{indent}{}</span>{count}</div></a></li>",
+                f.id,
+                escape(&f.name)
+            ));
+        }
+        main.push_str(&format!(
+            "</ul><p class=\"pad\">{}</p><p class=\"pad\"><a href=\"/?full\">{}</a></p><p class=\"pad\"><a href=\"/sign-out\">{}</a></p>",
+            escape(&self.w.session.email),
+            self.say("Version ordinateur", "Desktop version"),
+            self.say("Se déconnecter", "Sign out"),
+        ));
+        let title = self.say("Dossiers", "Folders");
+        Ok(shown(
+            200,
+            page(self.french, title, &format!("<a href=\"/m/\" aria-label=\"{}\">←</a><h1>{title}</h1>", self.say("Retour", "Back")), &main),
+        ))
+    }
+
+    /// The whole of a message; its name only when it is one.
+    fn whole(&mut self, id: &str) -> Result<(Message, String), No> {
+        let folder = crate::imap::place(id).ok_or(No::NotFound)?.0;
+        let bytes = mail::blob(self.w.desk, self.w.session, id)?.ok_or(No::NotFound)?;
+        Ok((mailcraft_mime::parse(&bytes), folder))
+    }
+
+    fn set(&mut self, id: &str, patch: Value) -> Done {
+        mail::email_set(&mut self.w, &args(json!({"update": {id: patch}})))
+    }
+
+    fn message(&mut self, id: &str) -> Made {
+        let (m, folder) = self.whole(id)?;
+        let row = self.rows(&json!([id]))?.pop().ok_or(No::NotFound)?;
+        if !row.seen {
+            // (A folder that can only be read is read all the same.)
+            let _ = self.set(id, json!({"keywords/$seen": true}));
+        }
+        let places = self.places()?;
+        let subject = if m.subject.trim().is_empty() { self.say("(sans objet)", "(no subject)").to_string() } else { m.subject.clone() };
+        let full = |a: &Address| if a.name.is_empty() { a.email.clone() } else { format!("{} <{}>", a.name, a.email) };
+        let everyone = |l: &[Address]| escape(&l.iter().take(100).map(full).collect::<Vec<_>>().join(", "));
+        let mut main = format!(
+            "<div class=\"who\"><h2>{}</h2><strong>{}</strong><div>{} {}</div>",
+            escape(&subject),
+            escape(&full(&m.from)),
+            self.say("À :", "To:"),
+            everyone(&m.to)
+        );
+        if !m.cc.is_empty() {
+            main.push_str(&format!("<div>Cc : {}</div>", everyone(&m.cc)));
+        }
+        main.push_str(&format!("<div>{}</div></div>", self.when(row.at, true)));
+
+        let several = m.to.len() + m.cc.len() > 1;
+        main.push_str(&format!("<div class=\"act\"><a href=\"/m/e/{id}/reply\">{}</a>", self.say("Répondre", "Reply")));
+        if several {
+            main.push_str(&format!("<a href=\"/m/e/{id}/all\">{}</a>", self.say("À tous", "Reply all")));
+        }
+        main.push_str(&format!("<a href=\"/m/e/{id}/forward\">{}</a></div>", self.say("Transférer", "Forward")));
+
+        let role = places.iter().find(|p| p.id == folder).map(|p| p.role.clone()).unwrap_or_default();
+        main.push_str(&format!("<form class=\"act\" method=\"post\" action=\"/m/e/{id}/do\">"));
+        let button = |what: &str, text: &str| format!("<button name=\"what\" value=\"{what}\">{text}</button>");
+        if role != "archive" && places.iter().any(|p| p.role == "archive") {
+            main.push_str(&button("archive", self.say("Archiver", "Archive")));
+        }
+        main.push_str(&button(
+            "trash",
+            if role == "trash" { self.say("Supprimer définitivement", "Delete for good") } else { self.say("Supprimer", "Delete") },
+        ));
+        main.push_str(&if row.flagged {
+            button("unflag", self.say("★ Retirer", "★ Unflag"))
+        } else {
+            button("flag", self.say("☆ Suivre", "☆ Flag"))
+        });
+        main.push_str(&button("unread", self.say("Non lu", "Unread")));
+        // (A form of its own: a folder must be chosen for this one alone.)
+        main.push_str(&format!(
+            "</form><form class=\"act\" method=\"post\" action=\"/m/e/{id}/do\"><select name=\"to\" required aria-label=\"{to}\"><option value=\"\">{to}…</option>",
+            to = self.say("Déplacer vers", "Move to")
+        ));
+        for f in places.iter().filter(|f| f.id != folder && f.role != "drafts") {
+            main.push_str(&format!("<option value=\"{}\">{}</option>", f.id, escape(&f.name)));
+        }
+        main.push_str(&format!("</select>{}</form>", button("move", self.say("Déplacer", "Move"))));
+
+        let files: Vec<(usize, &Attachment)> = m.attachments.iter().enumerate().filter(|(_, a)| !(a.inline && picture(a).is_some())).collect();
+        if !files.is_empty() {
+            main.push_str("<div class=\"files pad\">");
+            for (n, a) in files {
+                main.push_str(&format!(
+                    "<a href=\"/m/e/{id}/file/{n}\">📎 {} <span class=\"n\">{} Ko</span></a>",
+                    escape(&file_name(&a.name)),
+                    a.data.len().div_ceil(1024)
+                ));
+            }
+            main.push_str("</div>");
+        }
+        let blocks = match &m.body.html {
+            Some(html) => mailcraft_html::parse(html),
+            None => plain(&m.body.text),
+        };
+        main.push_str(&format!("<article class=\"text\">{}</article>", body(id, &blocks, &m.attachments)));
+        let bar = format!("<a href=\"/m/f/{folder}\" aria-label=\"{}\">←</a><h1>{}</h1>", self.say("Retour", "Back"), escape(&subject));
+        Ok(shown(200, page(self.french, &subject, &bar, &main)))
+    }
+
+    fn file(&mut self, id: &str, n: &str) -> Made {
+        let (m, _) = self.whole(id)?;
+        let a = n.parse::<usize>().ok().and_then(|n| m.attachments.get(n)).ok_or(No::NotFound)?;
+        let r = match picture(a).filter(|_| a.inline) {
+            Some(kind) => Response::new(200, kind, a.data.as_slice()),
+            // Anything else is kept as a file, never opened as a page of this site.
+            None => {
+                let named = format!("attachment; filename*=UTF-8''{}", encode(&file_name(&a.name)));
+                Response::new(200, "application/octet-stream", a.data.as_slice()).with("content-disposition", named)
+            }
+        };
+        Ok(r.with("content-security-policy", "default-src 'none'; sandbox"))
+    }
+
+    fn act(&mut self, id: &str, form: &[(String, String)]) -> Made {
+        let field = |k: &str| form.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()).unwrap_or_default();
+        let folder = crate::imap::place(id).ok_or(No::NotFound)?.0;
+        let what = field("what");
+        let to = match what {
+            "archive" => self.role("archive")?,
+            "trash" => self.role("trash")?,
+            "move" => Some(field("to").to_string()),
+            _ => None,
+        };
+        let done = match (what, to) {
+            ("flag", _) => self.set(id, json!({"keywords/$flagged": true}))?,
+            ("unflag", _) => self.set(id, json!({"keywords/$flagged": null}))?,
+            ("unread", _) => self.set(id, json!({"keywords/$seen": null}))?,
+            // From Deleted, or where there is none: gone for good.
+            ("trash", to) if to.is_none() || to.as_deref() == Some(folder.as_str()) => {
+                let r = mail::email_set(&mut self.w, &args(json!({"destroy": [id]})))?;
+                return if r["notDestroyed"].is_null() { Ok(Response::to(&format!("/m/f/{folder}?ok=gone"))) } else { Err(No::NotFound) };
+            }
+            ("archive" | "trash" | "move", Some(to)) => self.set(id, json!({"mailboxIds": {to: true}}))?,
+            _ => return Err(No::NotFound),
+        };
+        if let Some(no) = done["notUpdated"].as_object().and_then(|n| n.values().next()) {
+            return Err(if no["type"] == "notFound" { No::NotFound } else { No::Server(Trouble::Said(String::new())) });
+        }
+        Ok(Response::to(&match what {
+            "flag" | "unflag" => format!("/m/e/{id}"),
+            "unread" => format!("/m/f/{folder}"),
+            what => format!("/m/f/{folder}?ok={what}"),
+        }))
+    }
+
+    fn answering(&mut self, id: &str, how: &str) -> Made {
+        let (m, _) = self.whole(id)?;
+        let me = self.w.session.email.clone();
+        let mine = |a: &Address| a.email.eq_ignore_ascii_case(&me);
+        let mut out = Message::default();
+        let bare = m.subject.trim();
+        let begins = |p: &[&str]| p.iter().any(|p| bare.get(..p.len()).is_some_and(|s| s.eq_ignore_ascii_case(p)));
+        if how == "forward" {
+            out.subject = if begins(&["fwd:", "fw:", "tr:"]) { bare.to_string() } else { format!("{} {bare}", self.say("TR :", "Fwd:")) };
+        } else {
+            out.subject = if begins(&["re:", "re :"]) { bare.to_string() } else { format!("Re: {bare}") };
+            // An answer to one's own message goes on to whom it was for.
+            let back = if m.reply_to.is_empty() { vec![m.from.clone()] } else { m.reply_to.clone() };
+            out.to = if mine(&m.from) { m.to.clone() } else { back };
+            if how == "all" {
+                let there: Vec<String> = out.to.iter().map(|a| a.email.to_lowercase()).collect();
+                out.cc = m.to.iter().chain(&m.cc).filter(|a| !mine(a) && !there.contains(&a.email.to_lowercase())).cloned().collect();
+            }
+        }
+        let when = self.when(m.date, true);
+        let who = name(&m.from).to_string();
+        // (What was shown is what is quoted: the text beside the HTML may say something else.)
+        let words = match &m.body.html {
+            Some(html) => mailcraft_html::blocks_to_text(&mailcraft_html::parse(html)),
+            None => m.body.text.clone(),
+        };
+        let text: String = words.chars().take(MOST_QUOTED).collect();
+        let quoted: String = text.lines().map(|l| format!("> {l}\n")).collect();
+        let first = if self.french { format!("Le {when}, {who} a écrit :") } else { format!("On {when}, {who} wrote:") };
+        out.body.text = format!("\n\n{first}\n{quoted}");
+        let files: Vec<String> = if how == "forward" { m.attachments.iter().map(|a| file_name(&a.name)).collect() } else { Vec::new() };
+        Ok(self.writing(id, how, &out, &files, None))
+    }
+
+    /// The page a message is written on; `no`: why it hasn't gone.
+    fn writing(&self, about: &str, how: &str, m: &Message, files: &[String], no: Option<&str>) -> Response {
+        let list = |l: &[Address]| {
+            escape(
+                &l.iter()
+                    .map(|a| if a.name.is_empty() { a.email.clone() } else { format!("\"{}\" <{}>", a.name.replace(['"', '\\'], ""), a.email) })
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            )
+        };
+        let mut main = no.map(|no| format!("<p class=\"said no\" role=\"alert\">{}</p>", escape(no))).unwrap_or_default();
+        // (Where the words go is where the writing begins: with an answer, the text.)
+        let (first, text) = if m.to.is_empty() { (" autofocus", "") } else { ("", " autofocus") };
+        main.push_str(&format!(
+            "<form class=\"pad\" method=\"post\" action=\"/m/send\" enctype=\"multipart/form-data\"><input type=\"hidden\" name=\"about\" value=\"{}\"><input type=\"hidden\" name=\"how\" value=\"{}\">\
+             <label>{}<input name=\"to\" value=\"{}\" autocapitalize=\"none\" autocomplete=\"email\" inputmode=\"email\" required{first}></label>\
+             <label>Cc<input name=\"cc\" value=\"{}\" autocapitalize=\"none\" inputmode=\"email\"></label>\
+             <label>{}<input name=\"subject\" value=\"{}\" maxlength=\"500\"></label>\
+             <label>{}<textarea name=\"text\"{text}>\n{}</textarea></label>",
+            escape(about),
+            escape(how),
+            self.say("À", "To"),
+            list(&m.to),
+            list(&m.cc),
+            self.say("Objet", "Subject"),
+            escape(&m.subject),
+            self.say("Message", "Message"),
+            escape(&m.body.text),
+        ));
+        if !files.is_empty() {
+            main.push_str(&format!("<p>📎 {}</p>", escape(&files.join(", "))));
+        }
+        main.push_str(&format!(
+            "<label>{}<input type=\"file\" name=\"file\" multiple></label><button class=\"go\">{}</button></form>",
+            self.say("Pièces jointes", "Attachments"),
+            self.say("Envoyer", "Send"),
+        ));
+        let title = match how {
+            "" => self.say("Nouveau message", "New message"),
+            "forward" => self.say("Transférer", "Forward"),
+            _ => self.say("Répondre", "Reply"),
+        };
+        let back = if about.is_empty() { "/m/".to_string() } else { format!("/m/e/{}", escape(about)) };
+        let bar = format!("<a href=\"{back}\" aria-label=\"{}\">✕</a><h1>{title}</h1>", self.say("Annuler", "Cancel"));
+        shown(if no.is_some() { 422 } else { 200 }, page(self.french, title, &bar, &main))
+    }
+
+    fn send(&mut self, r: &Request) -> Made {
+        let parts = parts(r.field("content-type").unwrap_or_default(), &r.body).ok_or(No::NotFound)?;
+        let field = |k: &str| {
+            parts.iter().find(|p| p.name == k && p.file.is_none()).map(|p| String::from_utf8_lossy(&p.data).into_owned()).unwrap_or_default()
+        };
+        let (about, how) = (field("about"), field("how"));
+        let me = self.w.session.email.clone();
+        let line = |t: String| t.chars().filter(|c| !c.is_control()).take(500).collect::<String>();
+        let mut m = Message {
+            from: Address::new("", &me),
+            to: addresses(&field("to")),
+            cc: addresses(&field("cc")),
+            subject: line(field("subject")),
+            body: Body { text: field("text").replace("\r\n", "\n"), html: None },
+            date: mailcraft_time::now(),
+            ..Message::default()
+        };
+        let mut chance = [0u8; 8];
+        let _ = ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut chance);
+        m.message_id = mailcraft_mime::new_message_id(me.rsplit('@').next().unwrap_or_default(), m.date, u64::from_le_bytes(chance));
+        for p in parts.iter().filter(|p| p.name == "file" && !p.data.is_empty()).take(MOST_FILES) {
+            m.attachments.push(Attachment {
+                name: file_name(p.file.as_deref().unwrap_or_default()),
+                mime: "application/octet-stream".into(),
+                data: std::sync::Arc::new(p.data.clone()),
+                ..Attachment::default()
+            });
+        }
+        let mut carried = Vec::new();
+        if crate::imap::place(&about).is_some() {
+            let (old, _) = self.whole(&about)?;
+            if how == "forward" {
+                carried = old.attachments.iter().map(|a| file_name(&a.name)).collect();
+                m.attachments.extend(old.attachments.iter().cloned().map(|a| Attachment { inline: false, ..a }));
+            } else {
+                m.references = old.references.iter().rev().take(20).rev().cloned().collect();
+                if !old.message_id.is_empty() {
+                    m.references.push(old.message_id.clone());
+                    m.in_reply_to = old.message_id;
+                }
+            }
+        }
+        let good = |a: &Address| a.email.split_once('@').is_some_and(|(n, d)| !n.is_empty() && !d.is_empty());
+        if m.to.is_empty() || !m.to.iter().chain(&m.cc).all(good) {
+            return Ok(self.writing(&about, &how, &m, &carried, Some(self.say("Vérifiez les adresses.", "Check the addresses."))));
+        }
+        let bytes = mailcraft_mime::write(&m, &WriteOptions { include_bcc: true, offset_minutes: mailcraft_time::local_offset_minutes(m.date) });
+        let Some(blob) = self.w.desk.keep(&bytes) else {
+            return Ok(self.writing(
+                &about,
+                &how,
+                &m,
+                &carried,
+                Some(self.say("Les pièces jointes sont trop lourdes.", "The attachments are too large.")),
+            ));
+        };
+        // It is in Drafts until the mail server has taken it, so that nothing written is lost.
+        let sent = self.role("sent")?;
+        let Some(first) = self.role("drafts")?.or_else(|| sent.clone()) else { return Err(No::Server(Trouble::Said(String::new()))) };
+        let put = json!({"emails": {"m": {"blobId": blob, "mailboxIds": {first.as_str(): true}, "keywords": {"$seen": true, "$draft": true}}}});
+        let filed = mail::email_import(&mut self.w, &args(put))?;
+        let Some(id) = filed["created"]["m"]["id"].as_str().map(str::to_string) else { return Err(No::Server(Trouble::Said(String::new()))) };
+        let mut after = json!({"keywords/$draft": null});
+        if let Some(sent) = &sent {
+            after["mailboxIds"] = json!({sent.as_str(): true});
+        }
+        let ask = json!({"create": {"s": {"emailId": id, "identityId": "i"}}, "onSuccessUpdateEmail": {"#s": after}});
+        let done = send::submission_set(&mut self.w, &args(ask));
+        self.w.more.clear();
+        let gone = matches!(&done, Ok(d) if d["created"]["s"].is_object());
+        if !gone {
+            let why = done.as_ref().ok().and_then(|d| d["notCreated"]["s"]["description"].as_str()).unwrap_or_default();
+            // (Perhaps gone: it is not asked for again by itself.)
+            let perhaps = matches!(&done, Err(Fault::Method("serverPartialFail", _)));
+            let text = if perhaps {
+                self.say(
+                    "Le serveur n'a pas confirmé l'envoi. Le message est dans Brouillons : vérifiez avant de le renvoyer.",
+                    "The server didn't confirm. The message is in Drafts: check before sending it again.",
+                )
+            } else {
+                // What is on the page is sent again whole: the copy in Drafts goes.
+                let _ = mail::email_set(&mut self.w, &args(json!({"destroy": [id]})));
+                self.say("Le message n'est pas parti.", "The message was not sent.")
+            };
+            let again = if m.attachments.len() > carried.len() {
+                self.say("Ajoutez de nouveau les pièces jointes.", "Add the attachments again.")
+            } else {
+                ""
+            };
+            return Ok(self.writing(&about, &how, &m, &carried, Some(format!("{text} {why} {again}").trim())));
+        }
+        if !about.is_empty() && how != "forward" {
+            let _ = self.set(&about, json!({"keywords/$answered": true}));
+        }
+        Ok(Response::to("/m/?ok=sent"))
+    }
+}
+
+#[cfg(test)]
+#[path = "phone_tests.rs"]
+mod phone_tests;

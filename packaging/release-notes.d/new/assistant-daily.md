@@ -1,0 +1,1 @@
+- The assistant's everyday help: a morning summary, new mail sorted into Urgent, To Answer and Later, the sent messages nobody has answered, replies written in your own style, and answers read aloud by your system's voice (docs/assistant.md).

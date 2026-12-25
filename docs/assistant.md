@@ -31,6 +31,25 @@
 Les noms de modèles changent souvent chez les fournisseurs : si l'un d'eux est refusé, cliquez sur
 **Tester** et prenez-en un dans la liste.
 
+## Chaque jour, en un clic
+
+Trois boutons, au-dessus de la zone où vous écrivez :
+
+- **Ma matinée** : ce qui est urgent et pourquoi, les rendez-vous, les tâches du jour ou en retard,
+  qui attend votre réponse, et de qui vous attendez la vôtre.
+- **Trier les nouveaux mails** : pose les catégories *Urgent*, *À répondre* et *Plus tard*. Rien n'est
+  déplacé.
+- **Relances** : vos messages envoyés depuis plus de 3 jours (60 au plus) auxquels personne n'a
+  répondu. Demandez ensuite un rappel : l'assistant ouvre un brouillon pour chacun, que vous relisez.
+  Seul le courrier présent sur cet ordinateur est regardé.
+
+**Votre style.** Avant d'écrire à quelqu'un pour vous, l'assistant lit jusqu'à quatre messages que vous
+avez envoyés, à cette personne d'abord, et reprend votre façon d'écrire.
+
+**À voix haute.** Le haut-parleur, en haut du panneau, fait lire les réponses par la voix de votre
+système : Windows et macOS en ont une ; sous Linux, installez `speech-dispatcher` ou `espeak-ng`.
+Le texte lu ne quitte pas l'ordinateur. Une nouvelle demande, ou un nouveau clic, l'arrête.
+
 ## Ranger et archiver toute la boîte
 
 L'assistant ne lit pas vos mails un par un : il compte qui écrit, combien et depuis quand (jusqu'à
@@ -61,7 +80,7 @@ s'affiche, puis la demande est exécutée. Fixer « Langue parlée » améliore 
 ## Vie privée
 
 Rien ne part tant que l'assistant n'est pas activé, puis seulement quand vous demandez quelque
-chose : votre demande ou votre enregistrement, et les messages, événements et contacts que
+chose : votre demande ou votre enregistrement, et les messages (vos envois récents compris, quand il écrit pour vous), événements et contacts que
 l'assistant lit pour y répondre vont au fournisseur choisi, selon ses conditions. Avec Ollama, tout
 reste sur votre ordinateur. La clé est gardée dans le coffre du système (Gestionnaire
 d'identifiants Windows, trousseau macOS, Secret Service sous Linux), jamais dans un fichier.
@@ -73,6 +92,7 @@ d'identifiants Windows, trousseau macOS, Secret Service sous Linux), jamais dans
 | `crates/assistant` | la boucle modèle ↔ outils, les requêtes, le WAV ; aucun accès réseau ni micro |
 | `crates/ui-egui/src/assistant.rs` | le panneau et sa configuration |
 | `apps/mailcraft/src/assistant_host.rs` | HTTPS, microphone, fil d'exécution |
+| `apps/mailcraft/src/speech.rs` | la lecture à voix haute, par un programme du système |
 
 Les outils sont ceux du serveur MCP ([mcp.md](mcp.md)), derrière le même contrôle d'agent
 (`agent_gate`), sans rien d'autorisé d'avance. `ui.assistant {"prompt": "…"}` le pilote depuis un

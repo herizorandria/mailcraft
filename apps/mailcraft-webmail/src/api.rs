@@ -86,6 +86,12 @@ pub fn session(email: &str) -> Value {
     })
 }
 
+impl<'a> Work<'a> {
+    pub fn new(desk: &'a mut Desk, session: &'a Session, smtp: u16) -> Work<'a> {
+        Work { desk, session, smtp, made: HashMap::new(), more: Vec::new() }
+    }
+}
+
 pub fn call(desk: &mut Desk, session: &Session, smtp: u16, body: &[u8]) -> Response {
     let problem = |kind: &str, why: &str| Response::problem(400, &format!("urn:ietf:params:jmap:error:{kind}"), why);
     let Ok(request) = serde_json::from_slice::<Value>(body) else { return problem("notJSON", "the body isn't JSON") };

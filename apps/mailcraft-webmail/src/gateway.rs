@@ -9,7 +9,7 @@ use crate::imap::{Desk, Trouble};
 use crate::pages::{self, No};
 use crate::sessions::{Session, Sessions, digest, lock};
 use crate::site::Site;
-use crate::{api, mail};
+use crate::{api, mail, phone};
 
 /// The most a request may be: a call of the API, and a message to be sent.
 pub const MAX_API: usize = 8 << 20;
@@ -24,6 +24,8 @@ const CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; sty
 pub struct Request {
     pub method: String,
     pub path: String,
+    /// What follows the `?`, as it came.
+    pub query: String,
     /// Names in lower case.
     pub fields: Vec<(String, String)>,
     pub body: Vec<u8>,
@@ -34,7 +36,7 @@ impl Request {
         self.fields.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
     }
 
-    fn cookie(&self, name: &str) -> Option<&str> {
+    pub fn cookie(&self, name: &str) -> Option<&str> {
         let all = self.fields.iter().filter(|(k, _)| k == "cookie").flat_map(|(_, v)| v.split(';'));
         all.filter_map(|c| c.trim().split_once('=')).find(|(k, _)| *k == name).map(|(_, v)| v)
     }
@@ -69,7 +71,7 @@ impl Response {
         let v = json!({"type": kind, "status": status, "detail": detail});
         Response::new(status, "application/problem+json", v.to_string())
     }
-    fn page(status: u16, html: String) -> Response {
+    pub fn page(status: u16, html: String) -> Response {
         Response::new(status, "text/html; charset=utf-8", html)
             .with("content-security-policy", CSP)
             .with("cross-origin-opener-policy", "same-origin")
@@ -82,15 +84,15 @@ impl Response {
         self.fields.push((name, value.into()));
         self
     }
-    fn to(place: &str) -> Response {
+    pub fn to(place: &str) -> Response {
         Response::text(303, "").with("location", place)
     }
 }
 
-/// The answer to trouble with the mail server.
 /// How a cookie is set: for HTTPS, for no script, and for no other site's requests.
 const KEEP: &str = "Path=/; Secure; HttpOnly; SameSite=Strict";
 
+/// The answer to trouble with the mail server.
 pub fn troubled(t: &Trouble) -> Response {
     match t {
         Trouble::Refused => Response::problem(401, "about:blank", "the mail server refused the password"),
@@ -123,6 +125,22 @@ impl Gateway {
             ("POST", "/sign-in") => self.sign_in(r),
             ("GET", "/sign-out") => self.sign_out(r),
             ("GET", "/health") => Response::text(200, "ok"),
+            (_, path) if path == "/m" || path.starts_with("/m/") => {
+                let Some(s) = r.cookie(COOKIE).and_then(|c| self.sessions.of_cookie(c)) else {
+                    // (The icon and the name are asked for without the cookie.)
+                    return phone::open_file(path).unwrap_or_else(|| Response::to("/"));
+                };
+                // What changes something comes from a form of this very site's.
+                if r.method != "GET" && !(r.method == "POST" && own_form(r)) {
+                    return Response::text(403, "the form must come from this site");
+                }
+                let answer = phone::handle(r, &s, self.smtp, french(r));
+                if answer.status == 401 {
+                    self.sessions.end(&s);
+                    return Response::to("/");
+                }
+                answer
+            }
             (_, path) if path.starts_with("/jmap/") => match self.signed_in(r) {
                 Some(s) => {
                     let answer = self.jmap(r, &s);
@@ -158,7 +176,9 @@ impl Gateway {
 
     fn home(&self, r: &Request) -> Response {
         let signed = r.cookie(COOKIE).and_then(|c| self.sessions.of_cookie(c));
+        let small = r.query != "full" && r.field("user-agent").is_some_and(|a| ["Mobile", "Android", "iPhone"].iter().any(|p| a.contains(p)));
         match (signed, origin(r)) {
+            (Some(_), _) if small => Response::to("/m/"),
             (Some(s), Some(origin)) => Response::page(200, pages::app(&self.site.index, &s.email, s.token.as_str(), &origin)),
             _ => Response::page(200, pages::sign_in(french(r), "", None)),
         }
@@ -166,7 +186,7 @@ impl Gateway {
 
     fn sign_in(&self, r: &Request) -> Response {
         // A form of this very site's: a browser says where one comes from.
-        if r.field("origin").is_none_or(|o| Some(o.to_string()) != origin(r)) {
+        if !own_form(r) {
             return Response::text(403, "the form must come from this site");
         }
         let form = form(&r.body);
@@ -247,12 +267,17 @@ fn origin(r: &Request) -> Option<String> {
     Some(format!("{scheme}://{host}"))
 }
 
+/// Whether a request was made by a page of this site: a browser says where a form comes from.
+fn own_form(r: &Request) -> bool {
+    r.field("origin").is_some_and(|o| origin(r).as_deref() == Some(o))
+}
+
 fn french(r: &Request) -> bool {
     r.field("accept-language").is_some_and(|l| l.trim_start().to_ascii_lowercase().starts_with("fr"))
 }
 
 /// `application/x-www-form-urlencoded`.
-fn form(body: &[u8]) -> Vec<(String, String)> {
+pub fn form(body: &[u8]) -> Vec<(String, String)> {
     let plain = |t: &[u8]| -> String {
         let mut out = Vec::with_capacity(t.len());
         let mut i = 0;
