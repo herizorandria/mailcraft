@@ -393,3 +393,41 @@ fn the_day_is_read_in_one_call() {
         assert!(how["toThisPerson"] == 0 && !how["examples"].as_array().unwrap().is_empty(), "{to}");
     }
 }
+
+#[test]
+fn a_long_request_leaves_out_the_oldest_answers_and_never_the_last() {
+    let call = |n: usize| json!({"role": "assistant", "content": null, "tool_calls": [{"id": format!("c{n}"), "type": "function", "function": {"name": "x", "arguments": "{}"}}]});
+    let gave = |n: usize| json!({"role": "tool", "tool_call_id": format!("c{n}"), "content": format!("{n}{}", "x".repeat(14_000))});
+    let mut history = vec![json!({"role": "user", "content": "Tidy it all"})];
+    for n in 0..16 {
+        history.extend([call(n), gave(n)]);
+        turn::make_room(&mut history);
+        assert!(history.iter().map(|m| m.to_string().len()).sum::<usize>() < 110_000);
+    }
+    assert_eq!(history.len(), 33, "every call still has its answer");
+    assert!(history[2]["content"].as_str().unwrap().contains("left out") && history[2]["tool_call_id"] == "c0");
+    assert!(history[32]["content"].as_str().unwrap().starts_with("15x"));
+    // Several answers to one asking are all still to be read, however long.
+    let mut history = vec![call(0)];
+    history.extend((0..12).map(gave));
+    turn::make_room(&mut history);
+    assert!(history.iter().skip(1).all(|m| m["content"].as_str().unwrap().len() > 14_000));
+    turn::make_room(&mut []);
+}
+
+#[test]
+fn an_example_of_the_owners_writing_has_none_of_the_original() {
+    for original in [
+        "> Bonjour",
+        "Le 25/12/2026 22:02, Rado a écrit\u{a0}:\n> x",
+        "Le ven. 25 déc. 2026 à 22:02, Rado Andria <rado@example.org>\na écrit :\n\nBonjour",
+        "On Fri, Dec 25, 2026 at 10:02 PM Rado Andria\n<rado@example.org>\nwrote:\nHello",
+        "De : Rado Andria <rado@example.org>\nEnvoyé : vendredi 25 décembre 2026 22:02\nÀ : Vola\nObjet : Devis\n\nBonjour",
+        "*From:* Rado\n*Sent:* Friday\nHello",
+        "-----Message d'origine-----\nDe : Rado",
+    ] {
+        assert_eq!(day::own_words(&format!("Merci Rado,\nc'est d'accord.\n\n{original}")), "Merci Rado,\nc'est d'accord.", "{original}");
+    }
+    let mine = "Le devis est prêt.\nDe : lundi à mardi.\nVoici ce que je propose :\n- un";
+    assert_eq!(day::own_words(mine), mine);
+}

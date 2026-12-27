@@ -19,6 +19,8 @@ use crate::sessions::{Session, lock};
 use crate::signatures::{Signature, Signatures, html_of};
 use crate::{mail, send};
 
+/// The most messages one touch changes.
+const MOST_PICKED: usize = 100;
 /// The messages of one page of a list, and the most files one message is sent with.
 const A_PAGE: usize = 25;
 const MOST_FILES: usize = 20;
@@ -178,6 +180,24 @@ pub fn words(m: &Message) -> String {
     }
 }
 
+/// The change of [`mail::email_set`] that `what` stands for; `to` is where the message goes.
+pub fn patch(what: &str, to: Option<&str>) -> Option<Value> {
+    Some(match (what, to) {
+        ("flag", _) => json!({"keywords/$flagged": true}),
+        ("unflag", _) => json!({"keywords/$flagged": null}),
+        ("read", _) => json!({"keywords/$seen": true}),
+        ("unread", _) => json!({"keywords/$seen": null}),
+        ("archive" | "trash" | "move", Some(to)) => json!({"mailboxIds": {to: true}}),
+        _ => return None,
+    })
+}
+
+/// The line that says who wrote what is quoted under it, in a draft of ours.
+fn quote_line(text: &str) -> Option<&str> {
+    let says_who = |l: &str| l.trim_end().ends_with(':') && (l.contains(" a écrit") || l.contains(" wrote"));
+    text.lines().zip(text.lines().skip(1)).find(|(l, next)| says_who(l) && next.starts_with('>')).map(|(l, _)| l)
+}
+
 /// The addresses somebody typed: `Rado <rado@example.org>, vola@example.org`.
 pub fn addresses(typed: &str) -> Vec<Address> {
     let line: String = typed
@@ -253,6 +273,7 @@ impl Phone<'_> {
         match (r.method.as_str(), path.as_slice()) {
             ("GET", []) => self.list(&folder_id("INBOX"), &asked),
             ("GET", ["f", id]) => self.list(id, &asked),
+            ("POST", ["f", id, "do"]) => self.act_on_many(id, &form(&r.body)),
             ("GET", ["folders"]) => self.folders_page(),
             ("GET", ["new"]) => {
                 let to = Message { to: addresses(&asked("to")), ..Message::default() };
@@ -260,6 +281,7 @@ impl Phone<'_> {
             }
             ("GET", ["e", id]) => self.message(id),
             ("GET", ["e", id, "file", n]) => self.file(id, n),
+            ("GET", ["e", id, "edit"]) => self.go_on(id),
             ("GET", ["e", id, how @ ("reply" | "all" | "forward")]) => self.answering(id, how),
             ("POST", ["e", id, "do"]) => self.act(id, &form(&r.body)),
             ("POST", ["send"]) => self.send(r),
@@ -324,6 +346,11 @@ impl Phone<'_> {
         if !words.is_empty() {
             filter["text"] = json!(words);
         }
+        let unread = asked("u") == "1";
+        if unread {
+            filter["notKeyword"] = json!("$seen");
+        }
+        let pick = asked("pick");
         let sort = json!([{"property": "receivedAt", "isAscending": false}]);
         let found = mail::email_query(
             &mut self.w,
@@ -334,7 +361,13 @@ impl Phone<'_> {
         let outgoing = matches!(here.role.as_str(), "sent" | "drafts");
 
         let mut main = String::new();
-        let said = match asked("ok").as_str() {
+        let (ok, many) = (asked("ok"), asked("n").parse::<u32>().ok());
+        if let Some(n) = many {
+            main.push_str(&format!("<p class=\"said\" role=\"status\">{}</p>", self.done_to(&ok, n)));
+        }
+        let said = match ok.as_str() {
+            _ if many.is_some() => "",
+            "draft" => self.say("Brouillon enregistré.", "Draft saved."),
             "sent" => self.say("Message envoyé.", "Message sent."),
             "archive" => self.say("Message archivé.", "Message archived."),
             "trash" => self.say("Message mis à la corbeille.", "Message deleted."),
@@ -354,14 +387,58 @@ impl Phone<'_> {
                 find = self.say("Chercher dans ce dossier", "Search this folder"),
             ));
         }
+        let to = |page: usize, unread: bool, more: &str| {
+            let q = if words.is_empty() { String::new() } else { format!("&q={}", encode(&words)) };
+            escape(&format!("/m/f/{id}?p={page}{q}{}{more}", if unread { "&u=1" } else { "" }))
+        };
+        let picking = !pick.is_empty() && !rows.is_empty();
+        main.push_str("<nav class=\"chips\">");
+        if picking {
+            main.push_str(&format!(
+                "<a href=\"{}\">{}</a><a href=\"{}\">{}</a>",
+                to(n, unread, "&pick=all"),
+                self.say("Tout cocher", "Select all"),
+                to(n, unread, ""),
+                self.say("Annuler", "Cancel")
+            ));
+        } else {
+            let here = |on: bool| if on { " aria-current=\"true\"" } else { "" };
+            if !outgoing {
+                main.push_str(&format!(
+                    "<a href=\"{}\"{}>{}</a><a href=\"{}\"{}>{}</a>",
+                    to(0, false, ""),
+                    here(!unread),
+                    self.say("Tous", "All"),
+                    to(0, true, ""),
+                    here(unread),
+                    self.say("Non lus", "Unread")
+                ));
+            }
+            if !rows.is_empty() {
+                main.push_str(&format!("<a href=\"{}\">☑ {}</a>", to(n, unread, "&pick=1"), self.say("Sélectionner", "Select")));
+            }
+        }
+        main.push_str("</nav>");
+        if picking {
+            main.push_str(&format!(
+                "<form method=\"post\" action=\"/m/f/{id}/do\"><input type=\"hidden\" name=\"p\" value=\"{n}\"><input type=\"hidden\" name=\"q\" value=\"{}\"><input type=\"hidden\" name=\"u\" value=\"{}\">",
+                escape(&words),
+                u8::from(unread)
+            ));
+        }
         main.push_str("<ul>");
         for row in &rows {
             let who = if outgoing { row.about.to.iter().map(name).collect::<Vec<_>>().join(", ") } else { name(&row.about.from).to_string() };
             let (class, tag) = if row.seen { ("", "span") } else { (" class=\"new\"", "b") };
             let subject = if row.about.subject.trim().is_empty() { self.say("(sans objet)", "(no subject)") } else { &row.about.subject };
+            let (open, close) = if picking {
+                let on = if pick == "all" { " checked" } else { "" };
+                (format!("<label class=\"pick\"><input type=\"checkbox\" name=\"id\" value=\"{}\"{on}><div>", row.id), "</div></label>")
+            } else {
+                (format!("<a href=\"/m/e/{}\">", row.id), "</a>")
+            };
             main.push_str(&format!(
-                "<li{class}><a href=\"/m/e/{}\"><div class=\"top\"><{tag}>{}</{tag}>{}{}<time>{}</time></div><div class=\"s\">{}</div><div class=\"p\">{}</div></a></li>",
-                row.id,
+                "<li{class}>{open}<div class=\"top\"><{tag}>{}</{tag}>{}{}<time>{}</time></div><div class=\"s\">{}</div><div class=\"p\">{}</div>{close}</li>",
                 escape(&who),
                 if row.flagged { "<i class=\"star\">★</i>" } else { "" },
                 if row.files { "<i class=\"n\">📎</i>" } else { "" },
@@ -371,17 +448,34 @@ impl Phone<'_> {
             ));
         }
         main.push_str("</ul>");
+        if picking {
+            main.push_str(&self.what_to_do(&here, &places));
+            let title = self.say("Sélectionner", "Select");
+            let bar = format!("<a href=\"{}\" aria-label=\"{}\">✕</a><h1>{title}</h1>", to(n, unread, ""), self.say("Annuler", "Cancel"));
+            return Ok(shown(200, page(self.french, title, &bar, &main)));
+        }
         if rows.is_empty() {
             main.push_str(&format!(
                 "<p class=\"none\">{}</p>",
-                if words.is_empty() { self.say("Aucun message ici.", "No messages here.") } else { self.say("Rien trouvé.", "Nothing found.") }
+                if unread && words.is_empty() {
+                    self.say("Tout est lu.", "Everything is read.")
+                } else if words.is_empty() {
+                    self.say("Aucun message ici.", "No messages here.")
+                } else {
+                    self.say("Rien trouvé.", "Nothing found.")
+                }
             ));
         }
-        let to =
-            |page: usize| escape(&format!("/m/f/{id}?p={page}{}", if words.is_empty() { String::new() } else { format!("&q={}", encode(&words)) }));
-        let back = if n > 0 { format!("<a href=\"{}\">← {}</a>", to(n - 1), self.say("Plus récents", "Newer")) } else { "<span></span>".into() };
-        let on =
-            if (n + 1) * A_PAGE < total { format!("<a href=\"{}\">{} →</a>", to(n + 1), self.say("Plus anciens", "Older")) } else { String::new() };
+        let back = if n > 0 {
+            format!("<a href=\"{}\">← {}</a>", to(n - 1, unread, ""), self.say("Plus récents", "Newer"))
+        } else {
+            "<span></span>".into()
+        };
+        let on = if (n + 1) * A_PAGE < total {
+            format!("<a href=\"{}\">{} →</a>", to(n + 1, unread, ""), self.say("Plus anciens", "Older"))
+        } else {
+            String::new()
+        };
         main.push_str(&format!("<nav class=\"pages\">{back}{on}</nav><a class=\"write\" href=\"/m/new\">✎ {}</a>", self.say("Écrire", "Write")));
         if self.helped {
             main.push_str(&format!("<a class=\"write ai\" href=\"/m/ask?about=\">✨ {}</a>", self.say("Demander à l'IA", "Ask the AI")));
@@ -395,6 +489,120 @@ impl Phone<'_> {
             self.say("Actualiser", "Refresh"),
         );
         Ok(shown(200, page(self.french, &format!("{}{count}", here.name), &bar, &main)))
+    }
+
+    /// What was done to `n` messages at once.
+    fn done_to(&self, what: &str, n: u32) -> String {
+        let one = n == 1;
+        let text = match what {
+            _ if n == 0 => {
+                return self.say("Rien n'a changé : ces messages ne sont plus là.", "Nothing has changed: these messages are gone.").into();
+            }
+            "archive" if one => self.say("message archivé", "message archived"),
+            "archive" => self.say("messages archivés", "messages archived"),
+            "trash" if one => self.say("message mis à la corbeille", "message deleted"),
+            "trash" => self.say("messages mis à la corbeille", "messages deleted"),
+            "gone" if one => self.say("message supprimé définitivement", "message deleted for good"),
+            "gone" => self.say("messages supprimés définitivement", "messages deleted for good"),
+            "move" if one => self.say("message déplacé", "message moved"),
+            "move" => self.say("messages déplacés", "messages moved"),
+            _ if one => self.say("message modifié", "message changed"),
+            _ => self.say("messages modifiés", "messages changed"),
+        };
+        format!("{n} {text}.")
+    }
+
+    /// The buttons under a list with ticks, which end its form.
+    fn what_to_do(&self, here: &Place, places: &[Place]) -> String {
+        let button = |what: &str, text: &str| format!("<button name=\"what\" value=\"{what}\">{text}</button>");
+        let mut out = String::from("<div class=\"bulk\"><div>");
+        if here.role != "archive" && places.iter().any(|p| p.role == "archive") {
+            out.push_str(&button("archive", self.say("Archiver", "Archive")));
+        }
+        out.push_str(&button("trash", self.say("Supprimer", "Delete")));
+        out.push_str(&button("read", self.say("Lu", "Read")));
+        out.push_str(&button("unread", self.say("Non lu", "Unread")));
+        out.push_str(&button("flag", self.say("☆ Suivre", "☆ Flag")));
+        let to = self.say("Déplacer vers", "Move to");
+        out.push_str(&format!("</div><div><select name=\"to\" aria-label=\"{to}\"><option value=\"\">{to}…</option>"));
+        for f in places.iter().filter(|f| f.id != here.id && f.role != "drafts") {
+            out.push_str(&format!("<option value=\"{}\">{}</option>", f.id, escape(&f.name)));
+        }
+        out.push_str(&format!("</select>{}</div></div></form>", button("move", self.say("Déplacer", "Move"))));
+        out
+    }
+
+    /// Do one thing to the messages ticked in the folder `id`.
+    fn act_on_many(&mut self, id: &str, form: &[(String, String)]) -> Made {
+        let field = |k: &str| form.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()).unwrap_or_default();
+        let places = self.places()?;
+        if !places.iter().any(|p| p.id == id) {
+            return Err(No::NotFound);
+        }
+        // (Those of this very folder, and nothing else a form may name.)
+        let mut ids: Vec<&str> = form.iter().filter(|(n, _)| n == "id").map(|(_, v)| v.as_str()).collect();
+        ids.retain(|m| crate::imap::place(m).is_some_and(|(folder, _, _)| folder == id));
+        ids.truncate(MOST_PICKED);
+        let n = field("p").parse::<usize>().unwrap_or(0).min(1_000_000);
+        let words: String = field("q").chars().filter(|c| !c.is_control()).take(100).collect();
+        let list = format!(
+            "/m/f/{id}?p={n}{}{}",
+            if words.is_empty() { String::new() } else { format!("&q={}", encode(&words)) },
+            if field("u") == "1" { "&u=1" } else { "" }
+        );
+        let what = field("what");
+        let of = |role: &str| places.iter().find(|p| p.role == role).map(|p| p.id.clone());
+        let to = match what {
+            "archive" | "trash" => of(what),
+            "move" => places.iter().find(|p| p.id == field("to")).map(|p| p.id.clone()),
+            _ => None,
+        };
+        // Nothing ticked, or no folder chosen: the list again, to choose.
+        if ids.is_empty() || (what == "move" && to.is_none()) {
+            return Ok(Response::to(&format!("{list}&pick=1")));
+        }
+        // From Deleted, or where there is none, it is for good: that is asked first.
+        let for_good = of("trash").is_none_or(|t| t == id);
+        if what == "trash" && for_good {
+            return Ok(self.sure(id, &ids, &list, form));
+        }
+        let count = if what == "gone" && for_good {
+            let r = mail::email_set(&mut self.w, &args(json!({"destroy": ids})))?;
+            r["destroyed"].as_array().map_or(0, Vec::len)
+        } else {
+            let patch = patch(what, to.as_deref()).ok_or(No::NotFound)?;
+            let update: Map<String, Value> = ids.iter().map(|m| (m.to_string(), patch.clone())).collect();
+            let r = mail::email_set(&mut self.w, &args(json!({"update": update})))?;
+            let done = r["updated"].as_object().map_or(0, Map::len);
+            // (Refused by the server, and not gone: that is said as what it is.)
+            if done == 0 && r["notUpdated"].as_object().is_some_and(|n| n.values().any(|e| e["type"] != "notFound")) {
+                return Err(No::Server(Trouble::Said(String::new())));
+            }
+            done
+        };
+        Ok(Response::to(&format!("{list}&ok={what}&n={count}")))
+    }
+
+    /// Ask before messages go for good.
+    fn sure(&self, id: &str, ids: &[&str], list: &str, form: &[(String, String)]) -> Response {
+        let n = ids.len();
+        let title = self.say("Supprimer définitivement", "Delete for good");
+        let question = match (self.french, n) {
+            (true, 1) => "Supprimer ce message définitivement ? Il ne pourra pas être récupéré.".to_string(),
+            (true, _) => format!("Supprimer ces {n} messages définitivement ? Ils ne pourront pas être récupérés."),
+            (false, 1) => "Delete this message for good? It can't be brought back.".to_string(),
+            (false, _) => format!("Delete these {n} messages for good? They can't be brought back."),
+        };
+        let hidden = |name: &str, value: &str| format!("<input type=\"hidden\" name=\"{name}\" value=\"{}\">", escape(value));
+        let kept = form.iter().filter(|(k, _)| matches!(k.as_str(), "p" | "q" | "u")).map(|(k, v)| hidden(k, v));
+        let fields: String = kept.chain(ids.iter().map(|m| hidden("id", m))).collect();
+        let main = format!(
+            "<div class=\"pad\"><p>{question}</p></div><form class=\"act\" method=\"post\" action=\"/m/f/{id}/do\">{fields}<button class=\"no\" name=\"what\" value=\"gone\">{title}</button><a class=\"soft\" href=\"{}\">{}</a></form>",
+            escape(list),
+            self.say("Annuler", "Cancel")
+        );
+        let bar = format!("<a href=\"{}\" aria-label=\"{}\">←</a><h1>{title}</h1>", escape(list), self.say("Retour", "Back"));
+        shown(200, page(self.french, title, &bar, &main))
     }
 
     pub fn rows(&mut self, ids: &Value) -> Result<Vec<Row>, No> {
@@ -474,11 +682,17 @@ impl Phone<'_> {
         if !m.cc.is_empty() {
             main.push_str(&format!("<div>Cc : {}</div>", everyone(&m.cc)));
         }
+        if !m.bcc.is_empty() {
+            main.push_str(&format!("<div>{} {}</div>", self.say("Cci :", "Bcc:"), everyone(&m.bcc)));
+        }
         main.push_str(&format!("<div>{}</div></div>", self.when(row.at, true)));
 
+        let role = places.iter().find(|p| p.id == folder).map(|p| p.role.clone()).unwrap_or_default();
         let several = m.to.len() + m.cc.len() > 1;
-        main.push_str(&format!("<div class=\"act\"><a href=\"/m/e/{id}/reply\">{}</a>", self.say("Répondre", "Reply")));
-        if several {
+        let (path, first) =
+            if role == "drafts" { ("edit", self.say("✎ Continuer", "✎ Go on writing")) } else { ("reply", self.say("Répondre", "Reply")) };
+        main.push_str(&format!("<div class=\"act\"><a href=\"/m/e/{id}/{path}\">{first}</a>"));
+        if several && role != "drafts" {
             main.push_str(&format!("<a href=\"/m/e/{id}/all\">{}</a>", self.say("À tous", "Reply all")));
         }
         main.push_str(&format!("<a href=\"/m/e/{id}/forward\">{}</a></div>", self.say("Transférer", "Forward")));
@@ -488,7 +702,6 @@ impl Phone<'_> {
             main.push_str(&format!("<a class=\"soft\" href=\"/m/ask?about={id}\">✨ {}</a></div>", self.say("IA", "AI")));
         }
 
-        let role = places.iter().find(|p| p.id == folder).map(|p| p.role.clone()).unwrap_or_default();
         main.push_str(&format!("<form class=\"act\" method=\"post\" action=\"/m/e/{id}/do\">"));
         let button = |what: &str, text: &str| format!("<button name=\"what\" value=\"{what}\">{text}</button>");
         if role != "archive" && places.iter().any(|p| p.role == "archive") {
@@ -618,6 +831,13 @@ impl Phone<'_> {
 
     /// The page a message is written on; `no`: why it hasn't gone.
     pub fn writing(&self, about: &str, how: &str, m: &Message, files: &[String], no: Option<&str>) -> Response {
+        let page = self.sheet(about, how, m, files, no.map(|no| (true, no)), true);
+        Response { status: if no.is_some() { 422 } else { 200 }, ..page }
+    }
+
+    /// The same, with something said above it (`true`: that it went wrong), and with the signature
+    /// ticked or not.
+    fn sheet(&self, about: &str, how: &str, m: &Message, files: &[String], said: Option<(bool, &str)>, sign: bool) -> Response {
         let list = |l: &[Address]| {
             escape(
                 &l.iter()
@@ -626,13 +846,18 @@ impl Phone<'_> {
                     .join(", "),
             )
         };
-        let mut main = no.map(|no| format!("<p class=\"said no\" role=\"alert\">{}</p>", escape(no))).unwrap_or_default();
+        let mut main = match said {
+            Some((true, no)) => format!("<p class=\"said no\" role=\"alert\">{}</p>", escape(no)),
+            Some((false, note)) => format!("<p class=\"said\" role=\"status\">{}</p>", escape(note)),
+            None => String::new(),
+        };
         // (Where the words go is where the writing begins: with an answer, the text.)
         let (first, text) = if m.to.is_empty() { (" autofocus", "") } else { ("", " autofocus") };
         main.push_str(&format!(
             "<form class=\"pad\" method=\"post\" action=\"/m/send\" enctype=\"multipart/form-data\"><input type=\"hidden\" name=\"about\" value=\"{}\"><input type=\"hidden\" name=\"how\" value=\"{}\">\
              <label>{}<input name=\"to\" value=\"{}\" autocapitalize=\"none\" autocomplete=\"email\" inputmode=\"email\" required{first}></label>\
              <label>Cc<input name=\"cc\" value=\"{}\" autocapitalize=\"none\" inputmode=\"email\"></label>\
+             <label>{}<input name=\"bcc\" value=\"{}\" autocapitalize=\"none\" inputmode=\"email\"></label>\
              <label>{}<input name=\"subject\" value=\"{}\" maxlength=\"500\"></label>\
              <label>{}<textarea name=\"text\"{text}>\n{}</textarea></label>",
             escape(about),
@@ -640,6 +865,8 @@ impl Phone<'_> {
             self.say("À", "To"),
             list(&m.to),
             list(&m.cc),
+            self.say("Cci (copie cachée)", "Bcc"),
+            list(&m.bcc),
             self.say("Objet", "Subject"),
             escape(&m.subject),
             self.say("Message", "Message"),
@@ -652,24 +879,47 @@ impl Phone<'_> {
             // (Its first line says which it is.)
             let line = s.text().lines().find(|l| !l.trim().is_empty()).unwrap_or_default().chars().take(80).collect::<String>();
             main.push_str(&format!(
-                "<label class=\"tick\"><input type=\"checkbox\" name=\"sign\" value=\"1\" checked><span>{} : {}</span></label>",
+                "<label class=\"tick\"><input type=\"checkbox\" name=\"sign\" value=\"1\"{}><span>{} : {}</span></label>",
+                if sign { " checked" } else { "" },
                 self.say("Avec ma signature", "With my signature"),
                 escape(line.trim())
             ));
         }
         main.push_str(&format!(
-            "<label>{}<input type=\"file\" name=\"file\" multiple></label><button class=\"go\">{}</button></form>",
+            "<label>{}<input type=\"file\" name=\"file\" multiple></label><div class=\"askrow\"><button class=\"go\">{}</button><button name=\"save\" value=\"1\" formnovalidate>{}</button></div></form>",
             self.say("Pièces jointes", "Attachments"),
             self.say("Envoyer", "Send"),
+            self.say("Garder en brouillon", "Save as draft"),
         ));
         let title = match how {
             "" => self.say("Nouveau message", "New message"),
             "forward" => self.say("Transférer", "Forward"),
+            "edit" => self.say("Brouillon", "Draft"),
             _ => self.say("Répondre", "Reply"),
         };
         let back = if about.is_empty() { "/m/".to_string() } else { format!("/m/e/{}", escape(about)) };
         let bar = format!("<a href=\"{back}\" aria-label=\"{}\">✕</a><h1>{title}</h1>", self.say("Annuler", "Cancel"));
-        shown(if no.is_some() { 422 } else { 200 }, page(self.french, title, &bar, &main))
+        shown(200, page(self.french, title, &bar, &main))
+    }
+
+    /// Whether `folder` is where drafts are.
+    fn is_drafts(&mut self, folder: &str) -> Result<bool, No> {
+        Ok(self.role("drafts")?.as_deref() == Some(folder))
+    }
+
+    /// Go on writing the draft `id`, whichever program began it.
+    fn go_on(&mut self, id: &str) -> Made {
+        let (mut m, folder) = self.whole(id)?;
+        if !self.is_drafts(&folder)? {
+            return Err(No::NotFound);
+        }
+        let files: Vec<String> = m.attachments.iter().map(|a| file_name(&a.name)).collect();
+        let styled = m.body.html.is_some();
+        m.body.text = words(&m);
+        // (Written elsewhere with its look, it most likely has its signature too.)
+        let note =
+            self.say("Ce brouillon a une mise en forme. Ici, seul son texte est gardé.", "This draft has formatting. Only its text is kept here.");
+        Ok(self.sheet(id, "edit", &m, &files, styled.then_some((false, note)), !styled))
     }
 
     fn signature(&self) -> Option<Signature> {
@@ -679,8 +929,9 @@ impl Phone<'_> {
     /// Put `s` in `m`, under what was written and above what is quoted, and write the message as
     /// HTML too: a signature is seldom words alone.
     fn sign(&mut self, m: &mut Message, s: &Signature, about: &str, how: &str, mark: u64) {
-        let quote = if about.is_empty() { None } else { self.answer_to(about, how).ok() };
-        let quote = quote.map(|(q, _)| q.body.text.trim_start().lines().next().unwrap_or_default().to_string()).filter(|l| !l.is_empty());
+        let quote = if about.is_empty() || how == "edit" { None } else { self.answer_to(about, how).ok() };
+        let begun = if how == "edit" { quote_line(&m.body.text).map(str::to_string) } else { None };
+        let quote = quote.map(|(q, _)| q.body.text.trim_start().lines().next().unwrap_or_default().to_string()).filter(|l| !l.is_empty()).or(begun);
         let text = std::mem::take(&mut m.body.text);
         let at = quote.and_then(|line| {
             text.match_indices(&line).map(|(at, _)| at).find(|at| text.get(..*at).is_some_and(|b| b.is_empty() || b.ends_with('\n')))
@@ -702,11 +953,13 @@ impl Phone<'_> {
         };
         let (about, how) = (field("about"), field("how"));
         let me = self.w.session.email.clone();
+        let (save, sign) = (field("save") == "1", field("sign") == "1");
         let line = |t: String| t.chars().filter(|c| !c.is_control()).take(500).collect::<String>();
         let mut m = Message {
             from: Address::new("", &me),
             to: addresses(&field("to")),
             cc: addresses(&field("cc")),
+            bcc: addresses(&field("bcc")),
             subject: line(field("subject")),
             body: Body { text: field("text").replace("\r\n", "\n"), html: None },
             date: mailcraft_time::now(),
@@ -725,8 +978,24 @@ impl Phone<'_> {
         }
         let mut carried = Vec::new();
         if crate::imap::place(&about).is_some() {
-            let (old, _) = self.whole(&about)?;
-            if how == "forward" {
+            let old = match self.whole(&about) {
+                Ok((old, folder)) if how != "edit" || self.is_drafts(&folder)? => old,
+                // The draft was sent or deleted elsewhere: what is on the page is all there is of it.
+                Err(No::NotFound) | Ok(_) if how == "edit" => {
+                    let why = self.say(
+                        "Le brouillon d'origine n'est plus là. Vérifiez qu'il n'est pas déjà parti, et ajoutez de nouveau les pièces jointes.",
+                        "The draft is no longer there. Check that it hasn't been sent already, and add the attachments again.",
+                    );
+                    return Ok(Response { status: 422, ..self.sheet("", "", &m, &[], Some((true, why)), sign) });
+                }
+                Ok(_) => return Err(No::NotFound),
+                Err(e) => return Err(e),
+            };
+            if how == "edit" {
+                carried = old.attachments.iter().map(|a| file_name(&a.name)).collect();
+                m.attachments.extend(old.attachments.iter().cloned().map(|a| Attachment { inline: false, ..a }));
+                (m.in_reply_to, m.references) = (old.in_reply_to, old.references);
+            } else if how == "forward" {
                 carried = old.attachments.iter().map(|a| file_name(&a.name)).collect();
                 m.attachments.extend(old.attachments.iter().cloned().map(|a| Attachment { inline: false, ..a }));
             } else {
@@ -737,13 +1006,16 @@ impl Phone<'_> {
                 }
             }
         }
+        if save {
+            return self.save(&about, &how, &m, &carried, sign);
+        }
         let good = |a: &Address| a.email.split_once('@').is_some_and(|(n, d)| !n.is_empty() && !d.is_empty());
-        if m.to.is_empty() || !m.to.iter().chain(&m.cc).all(good) {
+        if m.to.is_empty() || !m.to.iter().chain(&m.cc).chain(&m.bcc).all(good) {
             return Ok(self.writing(&about, &how, &m, &carried, Some(self.say("Vérifiez les adresses.", "Check the addresses."))));
         }
         // (What goes back on the page, when it hasn't gone, is what was written.)
         let written = m.clone();
-        if let Some(s) = self.signature().filter(|_| field("sign") == "1") {
+        if let Some(s) = self.signature().filter(|_| sign) {
             self.sign(&mut m, &s, &about, &how, u64::from_le_bytes(chance));
         }
         let bytes = mailcraft_mime::write(&m, &WriteOptions { include_bcc: true, offset_minutes: mailcraft_time::local_offset_minutes(m.date) });
@@ -792,10 +1064,35 @@ impl Phone<'_> {
             };
             return Ok(self.writing(&about, &how, &m, &carried, Some(format!("{text} {why} {again}").trim())));
         }
-        if !about.is_empty() && how != "forward" {
+        if how == "edit" {
+            // It has gone: the draft it was goes too.
+            let _ = mail::email_set(&mut self.w, &args(json!({"destroy": [about]})));
+        } else if !about.is_empty() && how != "forward" {
             let _ = self.set(&about, json!({"keywords/$answered": true}));
         }
         Ok(Response::to("/m/?ok=sent"))
+    }
+
+    /// Keep `m` in Drafts, on the server, in place of the draft it was: any program goes on with it.
+    fn save(&mut self, about: &str, how: &str, m: &Message, carried: &[String], sign: bool) -> Made {
+        let no = |p: &Self, why: &'static str| Ok(Response { status: 422, ..p.sheet(about, how, m, carried, Some((true, why)), sign) });
+        let Some(drafts) = self.role("drafts")? else {
+            return no(self, self.say("Il n'y a pas de dossier Brouillons.", "There is no Drafts folder."));
+        };
+        let bytes = mailcraft_mime::write(m, &WriteOptions { include_bcc: true, offset_minutes: mailcraft_time::local_offset_minutes(m.date) });
+        let Some(blob) = self.w.desk.keep(&bytes) else {
+            return no(self, self.say("Les pièces jointes sont trop lourdes.", "The attachments are too large."));
+        };
+        let put = json!({"emails": {"m": {"blobId": blob, "mailboxIds": {drafts.as_str(): true}, "keywords": {"$seen": true, "$draft": true}}}});
+        let filed = mail::email_import(&mut self.w, &args(put))?;
+        if !filed["created"]["m"]["id"].is_string() {
+            return no(self, self.say("Le serveur n'a pas gardé le brouillon.", "The server didn't keep the draft."));
+        }
+        // (The new one is there: only now does the old one go.)
+        if how == "edit" {
+            let _ = mail::email_set(&mut self.w, &args(json!({"destroy": [about]})));
+        }
+        Ok(Response::to(&format!("/m/f/{drafts}?ok=draft")))
     }
 }
 

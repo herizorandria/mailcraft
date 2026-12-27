@@ -84,6 +84,15 @@ fn addresses_are_read_as_people_type_them_and_write_no_header() {
     );
 }
 
+#[test]
+fn what_is_quoted_in_a_draft_is_found() {
+    assert_eq!(quote_line("Oui :\n\nLe 25/12/2026 22:02, Rado a écrit :\n> Bonjour"), Some("Le 25/12/2026 22:02, Rado a écrit :"));
+    assert_eq!(quote_line("On 2026-12-25, Rado wrote:\n> Hi"), Some("On 2026-12-25, Rado wrote:"));
+    for none in ["", "Rado a écrit :", "Rado a écrit :\nBonjour", "Voici :\n> x"] {
+        assert_eq!(quote_line(none), None, "{none}");
+    }
+}
+
 /// As `dovecot_tests`: with a real IMAP and SMTP server of invented people on this machine.
 #[test]
 #[ignore = "wants an IMAP and an SMTP server on this machine"]
@@ -141,4 +150,128 @@ fn a_phone_reads_answers_files_and_deletes() {
     let act = |id: &str| g.handle(&ask("POST", &format!("/m/e/{id}/do"), &[with, HERE], b"what=trash"));
     assert!(header(&act(&id), "location").unwrap().ends_with("?ok=trash"));
     assert_eq!(act(&id).status, 404);
+}
+
+/// Drafts, blind copies, and many messages at once, with the same server.
+#[test]
+#[ignore = "wants an IMAP and an SMTP server on this machine"]
+fn a_phone_goes_on_with_a_draft_and_files_many_at_once() {
+    let port = |name: &str| std::env::var(name).unwrap().parse().unwrap();
+    let g = gateway(port("MAILCRAFT_TEST_IMAP"), port("MAILCRAFT_TEST_SMTP"));
+    let sign_in = |form: &[u8]| {
+        let r = g.handle(&ask("POST", "/sign-in", &[HERE], form));
+        header(&r, "set-cookie").unwrap().split(';').next().unwrap().to_string()
+    };
+    let (vola, rado) = (sign_in(b"email=vola%40example.org&password=secret-2"), sign_in(b"email=rado%40example.org&password=secret-1"));
+    let text = |r: &Response| String::from_utf8_lossy(&r.body).into_owned();
+    let get = |who: &str, path: &str| g.handle(&ask("GET", path, &[("cookie", who), ("accept-language", "fr")], b""));
+    let post = |path: &str, body: &str| g.handle(&ask("POST", path, &[("cookie", &vola), HERE, ("accept-language", "fr")], body.as_bytes()));
+    let write = |fields: &[(&str, &str)], file: bool| {
+        let mut form: String = fields.iter().map(|(n, v)| format!("--XX\r\nContent-Disposition: form-data; name=\"{n}\"\r\n\r\n{v}\r\n")).collect();
+        if file {
+            form.push_str("--XX\r\nContent-Disposition: form-data; name=\"file\"; filename=\"devis.txt\"\r\n\r\n1200 Ar\r\n");
+        }
+        form.push_str("--XX--\r\n");
+        g.handle(&ask("POST", "/m/send", &[("cookie", &vola), HERE, ("content-type", "multipart/form-data; boundary=XX")], form.as_bytes()))
+    };
+    let ids = |page: &str, subject: &str| -> Vec<String> {
+        let at = |row: &str| if row.contains(subject) { row.split('"').next().map(str::to_string) } else { None };
+        page.split("/m/e/").skip(1).filter_map(at).collect()
+    };
+    let stamp = mailcraft_time::now();
+    let subject = format!("Devis {stamp}");
+    let drafts = format!("/m/f/{}", folder_id("Drafts"));
+
+    // Kept half written: nobody to send it to yet.
+    let kept = write(&[("subject", &subject), ("text", "Bonjour,"), ("save", "1")], true);
+    assert_eq!(header(&kept, "location"), Some(format!("{drafts}?ok=draft").as_str()), "{}", text(&kept));
+    let list = text(&get(&vola, &drafts));
+    let [first] = ids(&list, &subject).try_into().unwrap_or_else(|l| panic!("{l:?}: {list}"));
+    let page = text(&get(&vola, &format!("/m/e/{first}")));
+    assert!(page.contains(&format!("/m/e/{first}/edit")) && !page.contains("/reply\""), "{page}");
+    let page = text(&get(&vola, &format!("/m/e/{first}/edit")));
+    assert!(page.contains("Bonjour,") && page.contains("devis.txt") && page.contains(&subject), "{page}");
+
+    // Kept again: in place of the first, with its file.
+    write(&[("about", &first), ("how", "edit"), ("subject", &subject), ("text", "Bonjour Rado,"), ("save", "1")], false);
+    let [second] = ids(&text(&get(&vola, &drafts)), &subject).try_into().unwrap();
+    assert_ne!(first, second);
+    assert_eq!(get(&vola, &format!("/m/e/{first}/edit")).status, 404);
+    // The page of the one that went says so, and loses nothing that was written.
+    let late = write(&[("about", &first), ("how", "edit"), ("to", "vola@example.org"), ("subject", "x"), ("text", "Pas perdu")], false);
+    assert!(late.status == 422 && text(&late).contains("Pas perdu") && text(&late).contains("no longer there"), "{}", text(&late));
+
+    // Sent, with a blind copy nobody is told of, and the draft goes.
+    let form = [
+        ("about", second.as_str()),
+        ("how", "edit"),
+        ("to", "vola@example.org"),
+        ("bcc", "rado@example.org"),
+        ("subject", &subject),
+        ("text", "Fini."),
+    ];
+    let sent = write(&form, false);
+    assert_eq!(header(&sent, "location"), Some("/m/?ok=sent"), "{}", text(&sent));
+    assert!(ids(&text(&get(&vola, &drafts)), &subject).is_empty());
+    let arrived = |who: &str| {
+        for _ in 0..40 {
+            if let [id] = ids(&text(&get(who, "/m/")), &subject).as_slice() {
+                return id.clone();
+            }
+            std::thread::sleep(std::time::Duration::from_millis(250));
+        }
+        panic!("not delivered");
+    };
+    let (hers, his) = (arrived(&vola), arrived(&rado));
+    for (who, id) in [(&vola, &hers), (&rado, &his)] {
+        let page = text(&get(who, &format!("/m/e/{id}")));
+        assert!(page.contains("devis.txt") && !page.contains("Cci"), "{page}");
+    }
+    let copy = ids(&text(&get(&vola, &format!("/m/f/{}", folder_id("Sent")))), &subject);
+    assert!(text(&get(&vola, &format!("/m/e/{}", copy[0]))).contains("Cci : rado@example.org"));
+    // Only a draft is gone on with, and only a draft goes when it is sent.
+    assert_eq!(get(&vola, &format!("/m/e/{hers}/edit")).status, 404);
+    assert_eq!(write(&[("about", &hers), ("how", "edit"), ("subject", "x"), ("save", "1")], false).status, 422);
+    assert_eq!(get(&vola, &format!("/m/e/{hers}")).status, 200);
+
+    // Many at once.
+    let many = format!("Lot {stamp}");
+    for n in 0..3 {
+        write(&[("to", "vola@example.org"), ("subject", &format!("{many} n{n}")), ("text", "x")], false);
+    }
+    let mut lot = Vec::new();
+    for _ in 0..40 {
+        lot = ids(&text(&get(&vola, "/m/")), &many);
+        if lot.len() == 3 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    let inbox = format!("/m/f/{}", folder_id("INBOX"));
+    let picked = text(&get(&vola, &format!("{inbox}?pick=all")));
+    assert!(lot.len() == 3 && lot.iter().all(|id| picked.contains(&format!("value=\"{id}\" checked"))), "{picked}");
+    let form = |ids: &[String], rest: &str| ids.iter().map(|id| format!("id={id}&")).collect::<String>() + rest;
+    let go = |path: &str, body: &str| header(&post(path, body), "location").unwrap_or_default().to_string();
+    let act = format!("{inbox}/do");
+    let unread = |id: &String| text(&get(&vola, &format!("{inbox}?u=1"))).contains(id.as_str());
+    assert!(lot.iter().all(unread));
+    assert_eq!(go(&act, &form(&lot[..2], "u=1&p=0&what=read")), format!("{inbox}?p=0&u=1&ok=read&n=2"));
+    assert!(!unread(&lot[0]) && !unread(&lot[1]) && unread(&lot[2]));
+    assert!(text(&get(&vola, &format!("{inbox}?ok=read&n=2"))).contains("2 messages modifiés."));
+    // Nothing ticked, no folder, another folder's message, another site's form: nothing is done.
+    assert!(go(&act, "what=trash").ends_with("&pick=1") && go(&act, &form(&lot, "what=move&to=")).ends_with("&pick=1"));
+    assert!(go(&act, &form(&copy, "what=trash")).ends_with("&pick=1"));
+    assert_eq!(g.handle(&ask("POST", &act, &[("cookie", &vola)], form(&lot, "what=trash").as_bytes())).status, 403);
+    assert_eq!(post(&act, &form(&lot, "what=gone")).status, 404, "for good is from Deleted alone");
+    assert!(go(&act, &form(&lot, "what=trash")).ends_with("ok=trash&n=3"));
+    assert!(go(&act, &form(&lot, "what=trash")).ends_with("ok=trash&n=0"), "they are gone already");
+
+    // From Deleted, for good, and only after a yes.
+    let trash = format!("/m/f/{}", folder_id("Trash"));
+    let there = ids(&text(&get(&vola, &trash)), &many);
+    let asked = post(&format!("{trash}/do"), &form(&there, "what=trash"));
+    assert!(asked.status == 200 && text(&asked).contains("ces 3 messages"), "{}", text(&asked));
+    assert_eq!(ids(&text(&get(&vola, &trash)), &many).len(), 3);
+    assert!(go(&format!("{trash}/do"), &form(&there, "what=gone")).ends_with("ok=gone&n=3"));
+    assert!(ids(&text(&get(&vola, &trash)), &many).is_empty());
 }

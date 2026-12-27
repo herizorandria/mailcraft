@@ -133,6 +133,12 @@ fn sessions_end_and_tries_are_counted() {
     }
     assert!(!s.may_try("5.6.7.8", "c@example.org"), "the mailbox is guarded from everywhere");
     assert!(s.may_try("1.2.3.4", "d@example.org"));
+    // A connection has a whole /64 of IPv6 addresses, and one count.
+    for n in 0..20 {
+        s.failed(&format!("2001:db8:1:2::{n:x}"), &format!("{n}@example.org"));
+    }
+    assert!(!s.may_try("2001:db8:1:2:ffff::1", "e@example.org") && s.may_try("2001:db8:1:3::1", "e@example.org"));
+    assert!(s.may_try("::ffff:1.2.3.4", "e@example.org"), "an IPv4 address is counted as itself");
     for _ in 0..10 {
         s.failed("1.2.3.4", "x@example.org");
     }
@@ -185,6 +191,19 @@ fn dates_and_headers_are_read_as_they_come() {
     let got = mail::fields(b"Subject: a\r\n b\r\nnonsense\r\nTo:x\n\nBody: no\r\n");
     assert_eq!(got, [("Subject".to_string(), " a\r\n b".to_string()), ("To".into(), "x".into())]);
     assert!(mail::fields(&[0xff; 50]).is_empty() && mail::fields(b" x").is_empty());
+}
+
+#[test]
+fn nobody_is_told_of_a_blind_copy() {
+    let out = |t: &str| String::from_utf8(crate::send::without_bcc(t.as_bytes())).unwrap();
+    assert_eq!(
+        out("To: a@b.example\r\nBcc: x@b.example,\r\n y@b.example\r\nSubject: s\r\n\tt\r\n\r\nBcc: in the text\r\n"),
+        "To: a@b.example\r\nSubject: s\r\n\tt\r\n\r\nBcc: in the text\r\n"
+    );
+    assert_eq!(out("BCC : x\nTo: y\n\nz"), "To: y\n\nz");
+    for same in ["", "\r\n", "To: a", "Subject: bcc: x\r\n\r\n"] {
+        assert_eq!(out(same), same);
+    }
 }
 
 #[test]

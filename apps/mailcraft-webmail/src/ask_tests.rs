@@ -171,3 +171,16 @@ fn the_script_of_the_server_knows_the_same_providers() {
         assert!(script.contains(&format!("base={} model={} voice={voice} ;;", p.base, p.model)) && script.contains(p.keys_page), "{}", p.name);
     }
 }
+
+/// A request the mail server cut short left the call of a tool without its answer behind, which
+/// every provider refuses: the conversation could never go on.
+#[test]
+fn a_request_cut_short_by_the_mail_server_leaves_nothing_behind() {
+    let a = Assistant::new(Config::default().with_key("k"), Box::new(Played::default()));
+    let all = crate::sessions::Sessions::default();
+    let cookie = all.open("a@example.org", Secret::new("p"), crate::imap::Desk::new(1)).unwrap();
+    let s = all.of_cookie(&cookie).unwrap();
+    let mut talk = Talk { history: vec![json!({"role": "user", "content": "x"}), json!({"role": "assistant", "content": "y"})], ..Talk::default() };
+    assert_eq!(a.ask(&s, &mut talk, Said::Words("Bonjour".into()), 1, true), Err(Trouble::Down));
+    assert_eq!(talk.history.len(), 2, "{:?}", talk.history);
+}

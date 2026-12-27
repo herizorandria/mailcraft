@@ -37,13 +37,7 @@ impl Signature {
     /// As it is sent: the HTML cleaned, and the pictures written into it as parts of the message.
     pub fn parts(&self, domain: &str, mark: u64) -> (String, Vec<Attachment>) {
         let (html, pictures) = mailcraft_mime_model::rich::html_signature_parts(&self.html, &|n| format!("sig-{n}.{mark:016x}@{domain}"));
-        let part = |p: mailcraft_model::Attachment| Attachment {
-            name: p.name,
-            mime: p.mime,
-            content_id: p.content_id,
-            inline: true,
-            data: p.data,
-        };
+        let part = |p: mailcraft_model::Attachment| Attachment { name: p.name, mime: p.mime, content_id: p.content_id, inline: true, data: p.data };
         (html, pictures.into_iter().map(part).collect())
     }
 

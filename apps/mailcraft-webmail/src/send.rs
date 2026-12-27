@@ -23,6 +23,32 @@ fn is_address(t: &str) -> bool {
         && !t.chars().any(|c| c.is_whitespace() || c.is_control() || "<>".contains(c))
 }
 
+/// The message as it goes out: without its `Bcc` (RFC 8621 §7.5), which would tell everybody who
+/// was written to unseen. The copy that is kept has it.
+pub fn without_bcc(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut rest = bytes;
+    let mut hidden = false;
+    while !rest.is_empty() {
+        let end = rest.iter().position(|b| *b == b'\n').map_or(rest.len(), |at| at + 1);
+        let (line, after) = rest.split_at(end);
+        if matches!(line, b"\n" | b"\r\n") {
+            break;
+        }
+        // (A folded line belongs to the field before it.)
+        if !matches!(line.first(), Some(b' ' | b'\t')) {
+            let name = line.split(|b| *b == b':').next().unwrap_or_default().trim_ascii_end();
+            hidden = name.eq_ignore_ascii_case(b"bcc") || name.eq_ignore_ascii_case(b"resent-bcc");
+        }
+        if !hidden {
+            out.extend_from_slice(line);
+        }
+        rest = after;
+    }
+    out.extend_from_slice(rest);
+    out
+}
+
 pub fn submission_set(w: &mut Work, args: &Map<String, Value>) -> Done {
     let (mut created, mut not_created) = (Map::new(), Map::new());
     let mut patches = Map::new();
@@ -101,7 +127,7 @@ fn submit(w: &mut Work, one: &Value) -> Result<String, No> {
     let mut smtp = Smtp::connect(dial(w.smtp)?).map_err(trouble)?;
     smtp.hello(NAME).map_err(trouble)?;
     smtp.auth(&w.session.email, w.session.password.as_str()).map_err(trouble)?;
-    match smtp.send(&w.session.email, &to, &bytes) {
+    match smtp.send(&w.session.email, &to, &without_bcc(&bytes)) {
         Ok(()) => {}
         // It was handed over and no answer came: it may be on its way, and is never sent again.
         Err(_) if smtp.may_have_gone() => return Err(No::Fault(Fault::Method("serverPartialFail", "the message may have been sent".into()))),

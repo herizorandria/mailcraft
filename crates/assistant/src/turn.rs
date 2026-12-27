@@ -20,6 +20,8 @@ const MOST_CALLS: usize = 12;
 const MOST_RESULT: usize = 14_000;
 /// The most of the conversation that is sent again, in bytes.
 const MOST_HISTORY: usize = 90_000;
+/// What stands for a tool's answer that was left out ([`make_room`]).
+const LEFT_OUT: &str = "(left out to make room: call the tool again if it is needed)";
 
 /// What the window hears while a request is carried out.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -137,6 +139,24 @@ pub fn trim(history: &mut Vec<Value>) {
     }
 }
 
+/// Make room before the model is asked again: the oldest answers of tools are left out until the
+/// rest can be sent. The calls stay, since each must have its answer, and so does what the last
+/// calls gave, which the model hasn't read yet.
+pub fn make_room(history: &mut [Value]) {
+    let mut size: usize = history.iter().map(|m| m.to_string().len()).sum();
+    let unread = history.iter().rposition(|m| m["role"] != "tool").unwrap_or(0);
+    for m in history.iter_mut().take(unread).filter(|m| m["role"] == "tool") {
+        if size <= MOST_HISTORY {
+            return;
+        }
+        let before = m.to_string().len();
+        if before > LEFT_OUT.len() + 100 {
+            m["content"] = json!(LEFT_OUT);
+            size = size.saturating_sub(before).saturating_add(m.to_string().len());
+        }
+    }
+}
+
 /// Carry out `said`. `context` is what the window shows, as JSON; `history` the conversation so
 /// far, to which this request and its answer are added.
 #[allow(clippy::too_many_arguments)]
@@ -184,6 +204,7 @@ fn rounds(
         .unwrap_or_else(|| mailcraft_time::DateTime::from_timestamp(mailcraft_time::now(), 0).date);
     let system = json!({"role": "system", "content": format!("{INSTRUCTIONS}\nNOW. {context}")});
     for _ in 0..MOST_ROUNDS {
+        make_room(history);
         let messages: Vec<Value> = std::iter::once(system.clone()).chain(history.iter().cloned()).collect();
         let mut message = wire::message(&ask(t, &wire::chat(to, &messages, Some(&tools)), stop)?).ok_or(Failure::Unreadable)?;
         let calls = message["tool_calls"].as_array().filter(|c| !c.is_empty()).cloned();

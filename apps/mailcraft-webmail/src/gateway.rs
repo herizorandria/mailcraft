@@ -287,6 +287,9 @@ fn french(r: &Request) -> bool {
     r.field("accept-language").is_some_and(|l| l.trim_start().to_ascii_lowercase().starts_with("fr"))
 }
 
+/// The most fields of a form: a page of messages, each with its tick, and what goes with them.
+const MOST_FIELDS: usize = 200;
+
 /// `application/x-www-form-urlencoded`.
 pub fn form(body: &[u8]) -> Vec<(String, String)> {
     let plain = |t: &[u8]| -> String {
@@ -308,7 +311,7 @@ pub fn form(body: &[u8]) -> Vec<(String, String)> {
         String::from_utf8_lossy(&out).into_owned()
     };
     body.split(|b| *b == b'&')
-        .take(20)
+        .take(MOST_FIELDS)
         .map(|pair| {
             let mut parts = pair.splitn(2, |b| *b == b'=');
             (plain(parts.next().unwrap_or_default()), plain(parts.next().unwrap_or_default()))

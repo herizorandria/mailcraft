@@ -62,6 +62,18 @@ textarea.short{min-height:9rem}\
 @media(prefers-reduced-motion:reduce){#wait::after{animation:none}}\
 .pages{display:flex;justify-content:space-between;padding:1rem}\
 .pages a{padding:.6rem 1rem;border:1px solid var(--line);border-radius:.5rem;text-decoration:none}\
+.chips{display:flex;gap:.5rem;padding:.6rem 1rem;border-bottom:1px solid var(--line);overflow-x:auto}\
+.chips a{flex:none;display:flex;align-items:center;min-height:44px;padding:0 .95rem;border:1px solid var(--line);border-radius:2rem;text-decoration:none;font-weight:600;font-size:.92rem}\
+.chips a[aria-current]{background:var(--soft);border-color:var(--accent)}\
+label.pick{display:flex;gap:.85rem;align-items:center;margin:0;padding:.7rem 1rem;color:inherit;font-size:1rem;border-bottom:1px solid var(--line)}\
+label.pick>div{flex:1;min-width:0}\
+label.pick:has(:checked){background:var(--soft)}\
+label.pick input{flex:none;width:1.5rem;height:1.5rem;margin:0;accent-color:var(--accent)}\
+.bulk{position:sticky;bottom:0;padding:.6rem 1rem calc(.6rem + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}\
+.bulk div{display:flex;flex-wrap:wrap;gap:.5rem}\
+.bulk div+div{margin-top:.5rem;flex-wrap:nowrap}\
+.bulk button{flex:none;padding:.5rem .8rem}\
+.bulk select{flex:1;min-width:0}\
 .none{padding:3rem 1rem;text-align:center;color:var(--dim)}\
 .said{margin:.75rem 1rem;padding:.65rem .8rem;border-radius:.5rem;background:var(--soft)}\
 .no{background:var(--nobg);color:var(--no)}\

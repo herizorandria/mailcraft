@@ -52,7 +52,7 @@ MailCraft repassent à Roundcube.
 | Les dossiers existants, avec leurs sous-dossiers | oui, les 500 messages les plus récents de chacun |
 | Chercher | par expéditeur, objet et début du texte, dans ces messages-là |
 | Créer, renommer ou supprimer un dossier du serveur | pas encore |
-| Brouillons partagés avec les autres appareils | pas encore : un brouillon reste dans ce navigateur |
+| Brouillons partagés avec les autres appareils | sur téléphone, oui ; dans la version ordinateur, pas encore : un brouillon reste dans ce navigateur |
 | Nouveaux mails signalés à l'instant | pas encore : Envoyer/Recevoir, à la main ou à intervalle régulier |
 | Agenda, contacts, tâches | dans ce navigateur seulement, pas sur le serveur |
 | Filtres, réponse d'absence, changement de mot de passe | restent dans HestiaCP |
@@ -76,6 +76,14 @@ s'affichent, de quelques kilo-octets chacune, sans rien à télécharger d'avanc
 
 MailCraft s'ouvre alors comme une application, avec son icône. On y lit, cherche, répond, transfère,
 joint des photos et des fichiers, classe, archive et supprime. Les images qui viendraient d'ailleurs ne sont jamais chargées.
+
+- **Non lus** ne montre que les messages à lire.
+- **☑ Sélectionner** coche plusieurs messages (ou **Tout cocher**, pour la page), à archiver, supprimer,
+  marquer ou déplacer d'un coup. Dans la corbeille, une question s'affiche avant de supprimer définitivement.
+- **Garder en brouillon** enregistre le message dans le dossier Brouillons du serveur : on le reprend avec
+  **✎ Continuer**, ici, dans Roundcube ou dans Outlook. D'un brouillon mis en forme ailleurs, seul le texte
+  est repris, et la page le dit.
+- **Cci** : les autres destinataires ne voient pas ces adresses ; la copie dans « Envoyés » les garde.
 
 Ce n'est pas une application des magasins : pas de notification à l'arrivée d'un mail, et il faut une
 connexion pour lire. L'heure affichée est celle du serveur. La version ordinateur reste accessible dans
