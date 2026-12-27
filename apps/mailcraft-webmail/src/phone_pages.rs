@@ -129,6 +129,40 @@ a.mark svg.i{width:17px;height:17px}\
 .card b svg.i{vertical-align:-.3em;margin-right:.4rem}\
 .card .act{padding:.6rem 0 0}\
 .card .act a.go{margin:0;color:var(--on);border-color:var(--accent)}\
+.hint{position:relative;margin:.75rem 1rem 0;padding:.5rem .8rem;border:1px solid var(--line);border-radius:8px;background:var(--panel)}\
+.hint p{margin:.3rem 0}\
+.hint form{display:inline}\
+.hint ul{margin:.3rem 0;padding-left:1.1rem;list-style:disc}\
+.hint .act{align-items:center;padding:.4rem 0}\
+.hint .act a{gap:.4rem;background:var(--bg)}\
+.hint .act span{display:inline-flex;align-items:center;gap:.4rem}\
+.hint .did{vertical-align:middle}.hint .did+form{vertical-align:middle}\
+.hint button{display:inline-flex;align-items:center;gap:.5rem}\
+.hint .link{min-height:0;padding:0;border:0;background:none;color:var(--dim);font-size:.82rem;text-decoration:underline}\
+.hint .did{display:inline-flex;margin-right:.6rem}\
+.hint .did b{color:var(--text)}\
+.answers{margin-bottom:1rem}\
+.wait{height:11rem;padding:0;overflow:hidden}\
+.wait.end{height:7.5rem;margin-bottom:1rem}\
+.wait>.did{margin:.8rem}\
+.wait iframe{position:absolute;inset:0;width:100%;height:100%;border:0}\
+body:has(header:empty){background:var(--panel)}\
+header:empty{display:none}\
+header:empty+main{max-width:none;padding:0}\
+header:empty+main .hint{margin:0;border:0;border-radius:0}\
+.panel{display:none}\
+.ribbon .large{display:none}\
+.ribbon a[aria-current]{background:var(--soft);color:var(--link)}\
+.ribbon .go{background:var(--accent);color:var(--on)}\
+.ribbon .go svg.i{stroke:var(--on)}\
+.askin{display:flex;gap:.5rem;align-items:center;margin:0 0 .5rem;padding:.35rem .35rem .35rem .8rem;border:1px solid var(--line);border-radius:8px;background:var(--bg)}\
+.askin input{flex:1;min-width:0;border:0;background:none}\
+.askin.more{overflow-x:auto;padding:0;border:0;background:none}\
+.askin.more button{flex:none;min-height:34px;padding:.2rem .7rem;font-size:.85rem}\
+.help{margin:.6rem 0;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:0 .8rem}\
+.help summary{display:flex;align-items:center;gap:.5rem;min-height:42px;cursor:pointer}\
+.help[open]{padding-bottom:.8rem}\
+.help .wish{min-height:0}\
 .quick{display:flex;flex-wrap:wrap;gap:.5rem;padding:.75rem 1rem}\
 .quick button{white-space:normal;text-align:left}\
 .askbar{padding:.75rem 1rem;border-top:1px solid var(--line);background:var(--panel)}\
@@ -153,6 +187,12 @@ body:has(.side) header{padding-left:1rem}\
 .side span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\
 .side .n{color:var(--link);font-size:.85rem}\
 .side hr{border:0;border-top:1px solid var(--line);margin:.5rem 0}\
+}\
+@media(min-width:75rem){\
+.ribbon .small{display:none}\
+.ribbon .large{display:flex}\
+main:has(.panel){margin-right:26rem}\
+.panel{display:block;position:fixed;right:.5rem;top:3rem;width:25rem;height:calc(100vh - 3.5rem);border:1px solid var(--line);border-radius:8px;background:var(--win)}\
 }\
 a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}";
 

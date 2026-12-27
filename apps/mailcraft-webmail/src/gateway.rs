@@ -87,6 +87,17 @@ impl Response {
         self.fields.push((name, value.into()));
         self
     }
+    /// A page that a page of this very site shows in a frame. No other site does.
+    pub fn framed(mut self) -> Response {
+        for (name, value) in &mut self.fields {
+            match *name {
+                "x-frame-options" => *value = "SAMEORIGIN".into(),
+                "content-security-policy" => *value = value.replace("frame-ancestors 'none'", "frame-ancestors 'self'"),
+                _ => {}
+            }
+        }
+        self
+    }
     pub fn to(place: &str) -> Response {
         Response::text(303, "").with("location", place)
     }

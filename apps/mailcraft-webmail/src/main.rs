@@ -26,6 +26,7 @@ mod api;
 mod ask;
 mod ask_pages;
 mod gateway;
+mod hints;
 mod imap;
 mod mail;
 mod pages;

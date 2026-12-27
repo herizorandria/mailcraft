@@ -1,2 +1,2 @@
-- MailCraft as webmail: the assistant opens from the full version on a computer too, and `assistant.sh` takes the address of any OpenAI-compatible server (docs/hestia.md).
+- MailCraft as webmail: the assistant opens from the full version on a computer too, and `assistant.sh` asks for the address, the key and the model of any OpenAI-compatible server, with nothing filled in (docs/hestia.md).
 - MailCraft as webmail: the light pages have the desktop app's look: its colours, its ribbon and its icons.

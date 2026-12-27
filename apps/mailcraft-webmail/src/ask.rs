@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 use crate::api::Work;
 use crate::imap::Trouble;
 use crate::mail;
-use crate::phone::{No, Phone, args, name, patch, words};
+use crate::phone::{Near, No, Phone, args, name, patch, words};
 use crate::sessions::{Session, lock};
 
 /// The most requests of one address in a day, and at once of everybody.
@@ -323,12 +323,12 @@ fn tools() -> Value {
 }
 
 /// What others wrote, marked as that.
-fn fenced(v: &Value) -> String {
+pub fn fenced(v: &Value) -> String {
     let text = v.to_string().replace("<<", "‹‹").replace(">>", "››");
     format!("{}\n{text}\n{}", FENCE.0, FENCE.1)
 }
 
-fn first(text: &str, most: usize) -> String {
+pub fn first(text: &str, most: usize) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(most).collect()
 }
 
@@ -409,7 +409,7 @@ fn read(p: &mut Phone, talk: &mut Talk, a: &Value) -> Result<Value, String> {
         "date": p.when(m.date, true), "files": files, "text": text.chars().take(MOST_READ).collect::<String>(), "whole": whole}))
 }
 
-fn how_they_write(p: &mut Phone, a: &Value) -> Result<Value, String> {
+pub fn how_they_write(p: &mut Phone, a: &Value) -> Result<Value, String> {
     let (sent, _) = place(p, "sent")?;
     let to: String = a["to"].as_str().unwrap_or_default().chars().filter(|c| c.is_ascii_graphic()).take(254).collect();
     let sort = json!([{"property": "receivedAt", "isAscending": false}]);
@@ -494,7 +494,8 @@ fn moment(v: &Value) -> Option<(DateTime, bool)> {
     }
 }
 
-fn event(talk: &mut Talk, a: &Value) -> Result<Value, String> {
+/// A meeting as a model writes it, read.
+pub fn meeting(a: &Value) -> Result<Meeting, String> {
     let title = first(a["title"].as_str().unwrap_or_default(), 200);
     if title.is_empty() {
         return Err("`title` is empty".into());
@@ -504,9 +505,13 @@ fn event(talk: &mut Talk, a: &Value) -> Result<Value, String> {
     // (Of a whole day, the end is the last day; without an end, an hour.)
     let end = moment(&a["end"]).filter(|(e, day)| *day == whole_day && e.to_timestamp(0) >= start.to_timestamp(0)).map(|(e, _)| e);
     let end = end.unwrap_or(if whole_day { start } else { hour_later });
-    let from = if a["from"].is_null() { None } else { talk.id(&a["from"]).ok().map(|id| talk.number(&id)) };
     let of = |key: &str, most: usize| a[key].as_str().unwrap_or_default().chars().take(most).collect::<String>();
-    let meeting = Meeting { title, start, end, whole_day, place: first(&of("place", 300), 300), notes: of("notes", 2_000) };
+    Ok(Meeting { title, start, end, whole_day, place: first(&of("place", 300), 300), notes: of("notes", 2_000) })
+}
+
+fn event(talk: &mut Talk, a: &Value) -> Result<Value, String> {
+    let meeting = meeting(a)?;
+    let from = if a["from"].is_null() { None } else { talk.id(&a["from"]).ok().map(|id| talk.number(&id)) };
     talk.offers.push(Offer::Meet(meeting, from));
     talk.lines.push(Line::Offer(talk.offers.len() - 1));
     Ok(json!({"shown": true, "note": "The owner sees it and can add it to their calendar. It is in no calendar yet."}))
@@ -608,7 +613,16 @@ impl Assistant {
     /// The settings in `file`, with the key systemd hands over.
     pub fn load(file: &Path) -> Result<Assistant, String> {
         let text = std::fs::read(file).map_err(|e| format!("can't read {}: {e}", file.display()))?;
-        let config: Config = serde_json::from_slice(&text).map_err(|e| format!("{}: {e}", file.display()))?;
+        let told: Value = serde_json::from_slice(&text).map_err(|e| format!("{}: {e}", file.display()))?;
+        // (Said there, and never filled in from a list of ours.)
+        for name in ["base", "model"] {
+            if told[name].as_str().is_none_or(|v| v.trim().is_empty()) {
+                return Err(format!("{}: `{name}` is missing (packaging/hestia/assistant.sh sets it)", file.display()));
+            }
+        }
+        let voice = told["voiceModel"].as_str().unwrap_or_default().to_string();
+        let config: Config = serde_json::from_value(told).map_err(|e| format!("{}: {e}", file.display()))?;
+        let config = Config { voice_model: voice, ..config };
         if !config.is_safe() {
             return Err("the assistant's address must be https://, or http:// on this machine".into());
         }
@@ -641,6 +655,20 @@ impl Assistant {
         *count <= MOST_A_DAY
     }
 
+    /// One question with one answer in words: no tools, and nothing of the conversation.
+    pub fn once(&self, email: &str, system: &str, asked: &str) -> Result<String, Why> {
+        let going = Going(&self.going);
+        if going.0.fetch_add(1, Ordering::Relaxed) >= MOST_AT_ONCE {
+            return Err(Why::Busy);
+        }
+        if !self.may_ask(email) {
+            return Err(Why::Enough);
+        }
+        let messages = [json!({"role": "system", "content": system}), json!({"role": "user", "content": asked})];
+        let got = turn::ask(&*self.via, &wire::chat(&self.to, &messages, None), &AtomicBool::new(false)).map_err(|f| why(&f))?;
+        wire::message(&got).map(|m| wire::content(&m)).ok_or_else(|| why(&Failure::Unreadable))
+    }
+
     /// Answer what was said; what came of it is in `talk`.
     pub fn ask(&self, s: &Session, talk: &mut Talk, said: Said, smtp: u16, french: bool) -> Result<(), Trouble> {
         let going = Going(&self.going);
@@ -656,16 +684,7 @@ impl Assistant {
             Ok(()) => Ok(()),
             Err(Stop::Mail(t)) => Err(t),
             Err(Stop::Model(f)) => {
-                let why = match f {
-                    Failure::NothingHeard => Why::NothingHeard,
-                    Failure::TooMany => Why::Busy,
-                    _ => {
-                        // (What went wrong and never with what: no address, no words, no key.)
-                        eprintln!("mailcraft-webmail: the assistant's provider: {}", kind(&f));
-                        Why::Down
-                    }
-                };
-                talk.lines.push(Line::Trouble(why));
+                talk.lines.push(Line::Trouble(why(&f)));
                 Ok(())
             }
         }
@@ -698,7 +717,7 @@ impl Assistant {
         // (The desk is held for each look alone: the mailbox can be used while the model thinks.)
         let now = {
             let mut desk = lock(&s.desk);
-            let mut p = Phone { w: Work::new(&mut desk, s, smtp), french, helped: true, signatures: None, light: false };
+            let mut p = Phone { w: Work::new(&mut desk, s, smtp), french, helped: true, signatures: None, light: false, near: Near::default() };
             let folders: Vec<String> = p.places().map_err(mail_only)?.into_iter().map(|f| f.name).take(100).collect();
             let open = if talk.about.is_empty() { None } else { Some(talk.number(&talk.about.clone())) };
             json!({"time": p.when(mailcraft_time::now(), true), "owner": s.email, "openMessage": open, "folders": folders})
@@ -753,7 +772,7 @@ impl Assistant {
         let mut desk = lock(&s.desk);
         // (Signed out by the mail server in the meantime: said as that, not to the model.)
         desk.open(&s.email, s.password.as_str()).map(|_| ()).map_err(Stop::Mail)?;
-        let mut p = Phone { w: Work::new(&mut desk, s, smtp), french, helped: true, signatures: None, light: false };
+        let mut p = Phone { w: Work::new(&mut desk, s, smtp), french, helped: true, signatures: None, light: false, near: Near::default() };
         let done = match call["function"]["name"].as_str().unwrap_or_default() {
             "look_for" => look_for(&mut p, talk, &a),
             "read" => read(&mut p, talk, &a),
@@ -775,6 +794,19 @@ fn mail_only(no: No) -> Stop {
     match no {
         No::NotFound => Stop::Mail(Trouble::Said(String::new())),
         No::Server(t) => Stop::Mail(t),
+    }
+}
+
+/// Why, as the page says it. What went wrong is in the log, and never with what: no address, no
+/// words, no key.
+fn why(f: &Failure) -> Why {
+    match f {
+        Failure::NothingHeard => Why::NothingHeard,
+        Failure::TooMany => Why::Busy,
+        _ => {
+            eprintln!("mailcraft-webmail: the assistant's provider: {}", kind(f));
+            Why::Down
+        }
     }
 }
 

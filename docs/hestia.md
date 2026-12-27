@@ -116,13 +116,30 @@ Facultatif, et arrêté tant que vous ne l'allumez pas. En root, sur le serveur 
 /opt/mailcraft-webmail/assistant.sh
 ```
 
-Le script demande le fournisseur (Groq, Google Gemini, OpenAI, ou **Autre** : l'URL et le modèle de tout
-serveur compatible OpenAI) et votre clé, qui ne s'affiche pas.
+Rien n'est choisi d'avance. Le script demande :
+
+1. **l'URL** de l'API, celle de tout service compatible OpenAI (ou `http://127.0.0.1…` pour un modèle sur le serveur) ;
+2. **votre clé**, qui ne s'affiche pas ;
+3. **le modèle**, à prendre dans la liste que le service donne à l'instant, ou à écrire ;
+4. le modèle de transcription pour la voix, ou `-`.
+
+Il fait un essai avant d'enregistrer. Relancé, il propose les valeurs actuelles : Entrée les garde.
 Il faut systemd 247 ou plus récent (Debian 11, Ubuntu 22.04). `assistant.sh off` l'arrête et efface la clé.
 
 Le bouton **Assistant** apparaît alors sur chaque liste et sur chaque message, et, dans la version complète,
 en haut à droite de la fenêtre : il ouvre l'assistant dans un onglet, à propos du message choisi. On écrit sa demande, ou on touche **Parler** : « résume mes mails non lus »,
 « archive les newsletters », « réponds à Vola que c'est d'accord ». **Écouter** lit la réponse.
+
+L'assistant est aussi là où on lit et où on écrit, sur les pages légères (`/m/`) :
+
+- **dans un mail**, *Résumer et proposer des réponses* affiche l'essentiel, le rendez-vous s'il y en a un, et
+  jusqu'à trois réponses. En toucher une ouvre la réponse déjà écrite, à relire puis à envoyer. *Le faire à chaque
+  message ouvert* évite de le demander : chaque mail ouvert part alors chez le fournisseur et compte pour une
+  demande. C'est un choix de la personne, pour son navigateur, et il est arrêté au départ ;
+- **en écrivant**, *Aide à la rédaction* rédige à partir de quelques mots, corrige, raccourcit ou rend plus formel.
+  Le texte cité ne change pas, et *Revenir à mon texte* annule ;
+- **dans la boîte de réception**, une barre pour demander directement ;
+- **sur un grand écran**, *Assistant* s'ouvre à droite du courrier.
 
 - Chaque mail cité a son lien et sa fiche, avec **Répondre** (l'assistant prépare le texte), **Archiver**, **Lu** et
   **Suivre**. Sous la réponse, il propose ce que vous pourriez demander ensuite.
