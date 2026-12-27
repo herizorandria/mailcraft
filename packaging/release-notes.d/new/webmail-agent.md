@@ -1,0 +1,1 @@
+- MailCraft as webmail: the assistant's answers lead to the messages they speak of, with Reply, Archive, Read and Flag beside each; it puts meetings before you to add to your calendar, says what it looked at, and offers what to ask next (docs/hestia.md).
