@@ -35,7 +35,9 @@ impl From<ProtoError> for Trouble {
     fn from(e: ProtoError) -> Trouble {
         match e {
             ProtoError::Io(_) | ProtoError::Protocol(_) => Trouble::Down,
-            ProtoError::Auth(_) => Trouble::Refused,
+            // (Too many connections, or no password taken now: it isn't the password.)
+            ProtoError::SignInBusy(_) => Trouble::Down,
+            ProtoError::Auth(_) | ProtoError::NotSignedIn(_) => Trouble::Refused,
             ProtoError::Rejected(_) => Trouble::Said(e.to_string().chars().filter(|c| !c.is_control()).take(200).collect()),
         }
     }
