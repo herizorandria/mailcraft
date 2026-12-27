@@ -6,7 +6,7 @@ Documentation=https://github.com/herizorandria/mailcraft/blob/main/docs/hestia.m
 After=network.target dovecot.service exim4.service
 
 [Service]
-ExecStart=/opt/mailcraft-webmail/bin/mailcraft-webmail --site /opt/mailcraft-webmail/site --listen unix:/run/mailcraft-webmail/web.sock --signatures /var/lib/mailcraft-webmail/signatures --company-signatures /etc/mailcraft-webmail/signatures
+ExecStart=/opt/mailcraft-webmail/bin/mailcraft-webmail --site /opt/mailcraft-webmail/site @LIGHT@ --listen unix:/run/mailcraft-webmail/web.sock --signatures /var/lib/mailcraft-webmail/signatures --company-signatures /etc/mailcraft-webmail/signatures
 User=mailcraft-webmail
 Group=@GROUP@
 RuntimeDirectory=mailcraft-webmail

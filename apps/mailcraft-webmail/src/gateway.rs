@@ -109,11 +109,13 @@ pub struct Gateway {
     sessions: Sessions,
     pub assistant: Option<ask::Assistant>,
     pub signatures: Option<Signatures>,
+    /// The light version: no browser app and no API for it.
+    pub light: bool,
 }
 
 impl Gateway {
     pub fn new(imap: u16, smtp: u16, site: Site) -> Gateway {
-        Gateway { imap, smtp, site, sessions: Sessions::default(), assistant: None, signatures: None }
+        Gateway { imap, smtp, site, sessions: Sessions::default(), assistant: None, signatures: None, light: false }
     }
 
     pub fn sweep(&self) {
@@ -141,6 +143,7 @@ impl Gateway {
                     assistant: self.assistant.as_ref(),
                     voice: self.site.files.contains_key("voice.js"),
                     signatures: self.signatures.as_ref(),
+                    light: self.light,
                 };
                 let answer = phone::handle(r, &s, self.smtp, french(r), &has);
                 if answer.status == 401 {
@@ -149,7 +152,7 @@ impl Gateway {
                 }
                 answer
             }
-            (_, path) if path.starts_with("/jmap/") => match self.signed_in(r) {
+            (_, path) if path.starts_with("/jmap/") && !self.light => match self.signed_in(r) {
                 Some(s) => {
                     let answer = self.jmap(r, &s);
                     if answer.status == 401 {
@@ -184,14 +187,15 @@ impl Gateway {
 
     fn home(&self, r: &Request) -> Response {
         let signed = r.cookie(COOKIE).and_then(|c| self.sessions.of_cookie(c));
-        let small = r.query != "full" && r.field("user-agent").is_some_and(|a| ["Mobile", "Android", "iPhone"].iter().any(|p| a.contains(p)));
+        let small =
+            self.light || r.query != "full" && r.field("user-agent").is_some_and(|a| ["Mobile", "Android", "iPhone"].iter().any(|p| a.contains(p)));
         match (signed, origin(r)) {
             (Some(_), _) if small => Response::to("/m/"),
             (Some(s), Some(origin)) => Response::page(
                 200,
                 pages::app(&self.site.index, &s.email, s.token.as_str(), &origin, self.signatures.as_ref().map(|all| all.of(&s.email))),
             ),
-            _ => Response::page(200, pages::sign_in(french(r), "", None)),
+            _ => Response::page(200, pages::sign_in(french(r), "", None, self.light)),
         }
     }
 
@@ -203,7 +207,7 @@ impl Gateway {
         let form = form(&r.body);
         let field = |name: &str| form.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str()).unwrap_or_default();
         let email = field("email").trim().to_lowercase();
-        let again = |status, no| Response::page(status, pages::sign_in(french(r), &email, Some(no)));
+        let again = |status, no| Response::page(status, pages::sign_in(french(r), &email, Some(no), self.light));
         let sound = email.len() <= 254 && email.contains('@') && email.chars().all(|c| c.is_ascii_graphic() && !"\"\\<>".contains(c));
         let password = Secret::new(field("password"));
         if !sound || password.as_str().is_empty() || password.as_str().len() > 1_000 || password.as_str().contains(['\r', '\n', '\0']) {
@@ -232,7 +236,8 @@ impl Gateway {
             .with("set-cookie", format!("{COOKIE}={cookie}; {KEEP}"))
             .with("set-cookie", format!("{WHOSE}={whose}; {KEEP}; Max-Age=31536000"));
         // Another person's mail may be kept in this browser: it goes first.
-        if r.cookie(WHOSE) == Some(whose.as_str()) { answer } else { answer.with("clear-site-data", "\"storage\"") }
+        // (The light version keeps none, so what a full one kept before it goes too.)
+        if !self.light && r.cookie(WHOSE) == Some(whose.as_str()) { answer } else { answer.with("clear-site-data", "\"storage\"") }
     }
 
     fn sign_out(&self, r: &Request) -> Response {

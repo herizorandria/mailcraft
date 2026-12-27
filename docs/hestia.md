@@ -13,12 +13,28 @@ Outlook ou un téléphone.
 - HestiaCP avec nginx (seul, ou devant Apache : le choix par défaut), Dovecot et Exim.
 - Un certificat SSL sur le webmail du domaine (Mail › le domaine › SSL, Let's Encrypt). Sans HTTPS,
   la connexion est refusée : le mot de passe ne doit pas voyager en clair.
-- Un navigateur de ces dernières années (WebGPU ou WebGL2).
+- Un navigateur de ces dernières années (avec WebGPU ou WebGL2 pour la version complète).
+
+## Légère ou complète
+
+| | Légère (conseillée) | Complète |
+|---|---|---|
+| Archive | `mailcraft-hestia-light-…` | `mailcraft-hestia-…` |
+| Sur ordinateur | les pages du téléphone, avec les dossiers à gauche | l'application complète, comme le programme de bureau |
+| Première ouverture | quelques dizaines de Ko | plusieurs Mo à télécharger |
+| Navigateur | tous les récents, sans WebGPU ni WebGL | WebGPU ou WebGL2 |
+| Mail dans le navigateur | rien n'y est gardé | gardé jusqu'à la déconnexion |
+| Brouillons sur le serveur, assistant IA | partout | sur téléphone |
+| Agenda, contacts, tâches, règles | non | dans le navigateur seulement |
+
+Pour passer de l'une à l'autre, lancez `./install.sh` de l'autre archive : les mails, les signatures, la clé de
+l'assistant et le choix de chaque domaine restent.
 
 ## Installer
 
 1. Sur GitHub, dans **Actions › Build for HestiaCP**, ouvrez la dernière construction et
-   téléchargez `mailcraft-hestia-x86_64` (ou `aarch64` pour un serveur ARM).
+   téléchargez `mailcraft-hestia-light-x86_64`, ou `mailcraft-hestia-x86_64` pour la version complète
+   (`aarch64` pour un serveur ARM).
 2. Envoyez l'archive sur le serveur, puis, en root :
 
    ```sh
@@ -45,6 +61,8 @@ MailCraft repassent à Roundcube.
 
 ## Ce qui marche, ce qui manque
 
+Ce tableau est celui de la version complète sur ordinateur ; les pages légères sont décrites plus bas.
+
 | Dans le navigateur | |
 |---|---|
 | Lire, marquer, classer, déplacer, supprimer | oui |
@@ -66,7 +84,7 @@ C'est une première version. Elle est testée avec de vrais Dovecot et Exim rég
 HestiaCP et dans Chrome, mais aucun audit de sécurité extérieur n'a été fait. Commencez par un domaine
 à vous.
 
-## Sur un téléphone, Android ou iPhone
+## Les pages légères : sur un téléphone, et partout avec la version légère
 
 Ouvrez la même adresse, `https://webmail.votredomaine`, sur le téléphone : des pages faites pour lui
 s'affichent, de quelques kilo-octets chacune, sans rien à télécharger d'avance.

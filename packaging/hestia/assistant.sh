@@ -83,6 +83,6 @@ if ! restart; then
 fi
 cat <<F
 
-L'assistant est prêt : sur un téléphone, touchez « ✨ Demander à l'IA ».
+L'assistant est prêt : touchez « ✨ Demander à l'IA » (sur téléphone, ou partout avec la version légère).
 Chaque adresse a 150 demandes par jour au plus. Pour l'arrêter : $0 off
 F

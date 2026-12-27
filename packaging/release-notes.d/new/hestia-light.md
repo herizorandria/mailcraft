@@ -1,0 +1,1 @@
+- MailCraft as webmail: a light package for HestiaCP, without the browser app: a computer gets the phone's pages too, with the folders beside them (docs/hestia.md).

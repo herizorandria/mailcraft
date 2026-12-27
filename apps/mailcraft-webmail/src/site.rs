@@ -52,6 +52,18 @@ impl Site {
         Ok(site)
     }
 
+    /// What the light version has of `folder`: the microphone's program, when it is there.
+    pub fn light(folder: &Path) -> Site {
+        let mut site = Site::default();
+        for name in ["voice.js", "voice_bg.wasm"] {
+            let small = std::fs::metadata(folder.join(name)).is_ok_and(|m| m.is_file() && m.len() <= MAX_FILE);
+            if let (true, Some(kind), Ok(bytes)) = (small, kind(name), std::fs::read(folder.join(name))) {
+                site.add(name, kind, bytes);
+            }
+        }
+        site
+    }
+
     pub fn add(&mut self, name: &str, kind: &'static str, whole: Vec<u8>) {
         let mut packed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::new(6));
         let gzip = packed.write_all(&whole).and_then(|()| packed.finish()).ok().filter(|z| z.len() < whole.len() / 10 * 9);

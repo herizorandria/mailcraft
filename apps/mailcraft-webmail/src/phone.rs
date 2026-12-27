@@ -77,6 +77,8 @@ pub struct Phone<'a> {
     /// Whether there is an assistant to ask.
     pub helped: bool,
     pub signatures: Option<&'a Signatures>,
+    /// The light version, which a computer gets as well.
+    pub light: bool,
 }
 
 /// What this server offers beside the mail.
@@ -84,6 +86,8 @@ pub struct Has<'a> {
     pub assistant: Option<&'a Assistant>,
     pub voice: bool,
     pub signatures: Option<&'a Signatures>,
+    /// The light version, which a computer gets as well.
+    pub light: bool,
 }
 
 pub fn handle(r: &Request, s: &Session, smtp: u16, french: bool, has: &Has) -> Response {
@@ -103,7 +107,7 @@ pub fn handle(r: &Request, s: &Session, smtp: u16, french: bool, has: &Has) -> R
         };
     }
     let mut desk = lock(&s.desk);
-    let mut p = Phone { w: Work::new(&mut desk, s, smtp), french, helped: has.assistant.is_some(), signatures: has.signatures };
+    let mut p = Phone { w: Work::new(&mut desk, s, smtp), french, helped: has.assistant.is_some(), signatures: has.signatures, light: has.light };
     let sorry = |status, fr: &'static str, en: &'static str| {
         let text = if french { fr } else { en };
         let main = format!(
@@ -360,7 +364,7 @@ impl Phone<'_> {
         let rows = self.rows(&found["ids"])?;
         let outgoing = matches!(here.role.as_str(), "sent" | "drafts");
 
-        let mut main = String::new();
+        let mut main = self.side(&places, id);
         let (ok, many) = (asked("ok"), asked("n").parse::<u32>().ok());
         if let Some(n) = many {
             main.push_str(&format!("<p class=\"said\" role=\"status\">{}</p>", self.done_to(&ok, n)));
@@ -625,6 +629,27 @@ impl Phone<'_> {
         Ok(rows.collect())
     }
 
+    /// The folders beside what is read, where there is room: a computer's screen, in the light
+    /// version. (A phone has them on a page of their own.)
+    fn side(&self, places: &[Place], here: &str) -> String {
+        if !self.light {
+            return String::new();
+        }
+        let label = self.say("Dossiers", "Folders");
+        let mut out = format!("<nav class=\"side\" aria-label=\"{label}\">");
+        for f in places {
+            let on = if f.id == here { " aria-current=\"true\"" } else { "" };
+            let count = if f.unread > 0 { format!("<b class=\"n\">{}</b>", f.unread) } else { String::new() };
+            let under = if f.under { " class=\"under\"" } else { "" };
+            out.push_str(&format!("<a{under} href=\"/m/f/{}\"{on}><span>{}</span>{count}</a>", f.id, escape(&f.name)));
+        }
+        if self.signatures.is_some() {
+            out.push_str("<hr><a href=\"/m/signature\"><span>Signature</span></a>");
+        }
+        out.push_str(&format!("<hr><a href=\"/sign-out\"><span>{}</span></a></nav>", self.say("Se déconnecter", "Sign out")));
+        out
+    }
+
     fn folders_page(&mut self) -> Made {
         let mut main = String::from("<ul>");
         for f in self.places()? {
@@ -637,10 +662,14 @@ impl Phone<'_> {
             ));
         }
         main.push_str(&format!(
-            "</ul><p class=\"pad\">{}</p>{}<p class=\"pad\"><a href=\"/?full\">{}</a></p><p class=\"pad\"><a href=\"/sign-out\">{}</a></p>",
+            "</ul><p class=\"pad\">{}</p>{}{}<p class=\"pad\"><a href=\"/sign-out\">{}</a></p>",
             escape(&self.w.session.email),
             if self.signatures.is_some() { "<p class=\"pad\"><a href=\"/m/signature\">Signature</a></p>" } else { "" },
-            self.say("Version ordinateur", "Desktop version"),
+            if self.light {
+                String::new()
+            } else {
+                format!("<p class=\"pad\"><a href=\"/?full\">{}</a></p>", self.say("Version ordinateur", "Desktop version"))
+            },
             self.say("Se déconnecter", "Sign out"),
         ));
         let title = self.say("Dossiers", "Folders");
@@ -672,13 +701,14 @@ impl Phone<'_> {
         let subject = if m.subject.trim().is_empty() { self.say("(sans objet)", "(no subject)").to_string() } else { m.subject.clone() };
         let full = |a: &Address| if a.name.is_empty() { a.email.clone() } else { format!("{} <{}>", a.name, a.email) };
         let everyone = |l: &[Address]| escape(&l.iter().take(100).map(full).collect::<Vec<_>>().join(", "));
-        let mut main = format!(
+        let mut main = self.side(&places, &folder);
+        main.push_str(&format!(
             "<div class=\"who\"><h2>{}</h2><strong>{}</strong><div>{} {}</div>",
             escape(&subject),
             escape(&full(&m.from)),
             self.say("À :", "To:"),
             everyone(&m.to)
-        );
+        ));
         if !m.cc.is_empty() {
             main.push_str(&format!("<div>Cc : {}</div>", everyone(&m.cc)));
         }

@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Compiles in every catalogue in `po/` (`fr.po`, …): a language is offered once its file is
 //! there. `messages.pot` (the template) is not a catalogue.
+//!
+//! `MAILCRAFT_LANGUAGES` leaves out the languages it doesn't name (`fr,de`; empty: all but
+//! English), for a program that never shows them, as the webmail gateway. Unset: all are in.
 
 use std::fmt::Write;
 use std::path::Path;
@@ -9,6 +12,8 @@ use std::path::Path;
 fn main() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("po");
     println!("cargo:rerun-if-changed={}", dir.display());
+    println!("cargo:rerun-if-env-changed=MAILCRAFT_LANGUAGES");
+    let only = std::env::var("MAILCRAFT_LANGUAGES").ok();
     let mut files: Vec<(String, String)> = Vec::new();
     if let Ok(entries) = std::fs::read_dir(&dir) {
         for entry in entries.flatten() {
@@ -20,6 +25,9 @@ fn main() {
             // A language code: letters, digits, `_` and `-` only.
             if code.is_empty() || !code.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
                 println!("cargo:warning={} is not named by a language code; left out", path.display());
+                continue;
+            }
+            if only.as_ref().is_some_and(|o| !o.split(',').any(|c| c.trim() == code)) {
                 continue;
             }
             println!("cargo:rerun-if-changed={}", path.display());

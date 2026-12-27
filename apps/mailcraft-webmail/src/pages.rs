@@ -33,7 +33,7 @@ pub enum No {
     Unreachable,
 }
 
-pub fn sign_in(french: bool, email: &str, no: Option<No>) -> String {
+pub fn sign_in(french: bool, email: &str, no: Option<No>, light: bool) -> String {
     let say = |fr: &'static str, en: &'static str| if french { fr } else { en };
     let why = match no {
         None => String::new(),
@@ -65,10 +65,14 @@ pub fn sign_in(french: bool, email: &str, no: Option<No>) -> String {
         say("Mot de passe", "Password"),
         focus(!email.is_empty()),
         say("Se connecter", "Sign in"),
-        say(
-            "Sur un ordinateur partagé, déconnectez-vous en partant : le courrier lu est gardé dans ce navigateur jusque-là.",
-            "On a shared computer, sign out when you leave: the mail you read is kept in this browser until then."
-        ),
+        if light {
+            say("Sur un ordinateur partagé, déconnectez-vous en partant.", "On a shared computer, sign out when you leave.")
+        } else {
+            say(
+                "Sur un ordinateur partagé, déconnectez-vous en partant : le courrier lu est gardé dans ce navigateur jusque-là.",
+                "On a shared computer, sign out when you leave: the mail you read is kept in this browser until then.",
+            )
+        },
     )
 }
 

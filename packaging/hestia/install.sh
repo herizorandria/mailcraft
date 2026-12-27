@@ -25,13 +25,16 @@ PROXY="$(setting PROXY_SYSTEM)"
 [[ $WEB == nginx || $PROXY == nginx ]] || stop "il faut nginx devant (le choix par défaut de HestiaCP)."
 [[ $(setting IMAP_SYSTEM) == dovecot ]] || stop "il faut Dovecot."
 [[ -n $(setting MAIL_SYSTEM) ]] || stop "il faut un serveur de mail (Exim)."
-[[ -x $HERE/bin/$NAME && -f $HERE/site/index.html ]] || stop "paquet incomplet : lancez ce script dans le dossier décompressé."
+[[ -x $HERE/bin/$NAME && -d $HERE/site ]] || stop "paquet incomplet : lancez ce script dans le dossier décompressé."
 "$HERE/bin/$NAME" --help >/dev/null 2>&1 || [[ $? -eq 1 ]] || stop "ce programme n'est pas fait pour ce processeur ($(uname -m))."
+# The light package is the one without the browser app: every screen gets the phone's pages.
+light="" edition="version complète"
+if [[ ! -f $HERE/site/index.html ]]; then light=" --light" edition="version légère"; fi
 for port in 143 587; do
   (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null || stop "rien ne répond sur 127.0.0.1:$port (Dovecot : 143, Exim : 587)."
 done
 
-echo "· le programme et l'application, dans $HOME_DIR"
+echo "· le programme ($edition), dans $HOME_DIR"
 id -u "$NAME" >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$NAME"
 rm -rf "$HOME_DIR.new"
 install -d -m 755 "$HOME_DIR.new/bin"
@@ -49,7 +52,7 @@ install -d -m 755 /etc/$NAME /etc/$NAME/signatures
 # The socket is for nginx: its group is the one nginx's workers run as.
 nginx_user="$(sed -n 's/^[[:space:]]*user[[:space:]]\+\([^; ]\+\).*/\1/p' /etc/nginx/nginx.conf | head -n1)"
 group="$(id -gn "${nginx_user:-www-data}")"
-sed "s/@GROUP@/$group/" "$HERE/$NAME.service" >"/etc/systemd/system/$NAME.service"
+sed "s/@GROUP@/$group/; s/ @LIGHT@/$light/" "$HERE/$NAME.service" >"/etc/systemd/system/$NAME.service"
 # The assistant, when it is on, starts the service with one option more than this version's line.
 extra="/etc/systemd/system/$NAME.service.d/assistant.conf"
 if [[ -f $extra ]]; then
@@ -99,15 +102,15 @@ for conf in "$HESTIA"/data/users/*/mail.conf; do
   done < <(sed -n "/WEBMAIL='mailcraft'/s/^DOMAIN='\([^']*\)'.*/\1/p" "$conf")
 done
 
-cat <<'F'
+cat <<F
 
-MailCraft est installé. Aucun domaine n'a changé de webmail.
+MailCraft est installé ($edition). Aucun domaine n'a changé de webmail.
 
 Pour l'essayer sur un domaine (avec un certificat SSL sur son webmail) :
   v-add-mail-domain-webmail UTILISATEUR DOMAINE mailcraft
 ou dans HestiaCP : Mail › le domaine › Modifier › Client webmail › mailcraft.
 
-Pour l'assistant IA sur téléphone (facultatif) : /opt/mailcraft-webmail/assistant.sh
+Pour l'assistant IA (facultatif) : /opt/mailcraft-webmail/assistant.sh
 Pour une signature commune à un domaine : mettez-la dans
   /etc/mailcraft-webmail/signatures/DOMAINE.html
 

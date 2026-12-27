@@ -12,7 +12,11 @@
 //!
 //! ```text
 //! mailcraft-webmail --site /opt/mailcraft-webmail/site [--listen 127.0.0.1:8025] [--imap 143] [--smtp 587]
+//! mailcraft-webmail --light
 //! ```
+//!
+//! `--light` is without the browser app and its API: the phone's pages, a few kilobytes each,
+//! are what a computer gets too.
 //!
 //! On a machine other people have accounts on, `--listen unix:/run/mailcraft-webmail/web.sock`, in
 //! a folder only the web server gets to: a port could be taken by any of them while this is down.
@@ -49,7 +53,10 @@ pub enum Listen {
 /// What the command line says.
 #[derive(Clone, Debug)]
 pub struct Config {
-    pub site: PathBuf,
+    /// The browser app; in the light version, the microphone's program at most.
+    pub site: Option<PathBuf>,
+    /// Without the browser app: the pages of the phone's serve every screen.
+    pub light: bool,
     pub listen: Listen,
     pub imap: u16,
     pub smtp: u16,
@@ -61,12 +68,13 @@ pub struct Config {
     pub company_signatures: Option<PathBuf>,
 }
 
-const USAGE: &str = "usage: mailcraft-webmail --site <folder of the browser app> [--listen 127.0.0.1:8025 | unix:<socket>] [--imap 143] [--smtp 587] [--assistant <settings.json>] [--signatures <folder> [--company-signatures <folder>]]";
+const USAGE: &str = "usage: mailcraft-webmail (--site <folder of the browser app> | --light [--site <folder of the microphone>]) [--listen 127.0.0.1:8025 | unix:<socket>] [--imap 143] [--smtp 587] [--assistant <settings.json>] [--signatures <folder> [--company-signatures <folder>]]";
 
 impl Config {
     fn read(args: impl Iterator<Item = String>) -> Result<Config, String> {
         let mut c = Config {
-            site: PathBuf::new(),
+            site: None,
+            light: false,
             listen: Listen::Port(SocketAddr::from(([127, 0, 0, 1], 8025))),
             imap: 143,
             smtp: 587,
@@ -76,10 +84,14 @@ impl Config {
         };
         let mut args = args;
         while let Some(name) = args.next() {
+            if name == "--light" {
+                c.light = true;
+                continue;
+            }
             let value = args.next().ok_or_else(|| format!("{name} needs a value"))?;
             let port = || value.parse::<u16>().ok().filter(|p| *p > 0).ok_or_else(|| format!("{value} is not a port"));
             match name.as_str() {
-                "--site" => c.site = PathBuf::from(&value),
+                "--site" => c.site = Some(PathBuf::from(&value)),
                 "--listen" => {
                     c.listen = match value.strip_prefix("unix:") {
                         Some(path) if path.starts_with('/') => Listen::Socket(PathBuf::from(path)),
@@ -95,8 +107,8 @@ impl Config {
                 _ => return Err(format!("no option {name}")),
             }
         }
-        if c.site.as_os_str().is_empty() {
-            return Err("--site is needed".into());
+        if c.site.is_none() && !c.light {
+            return Err("--site or --light is needed".into());
         }
         // Passwords and mail come this way unencrypted: from this machine alone.
         if matches!(&c.listen, Listen::Port(at) if !at.ip().is_loopback()) {
@@ -109,8 +121,13 @@ impl Config {
 fn main() -> ExitCode {
     let run = || -> Result<(), String> {
         let config = Config::read(std::env::args().skip(1)).map_err(|e| format!("{e}\n{USAGE}"))?;
-        let site = site::Site::load(&config.site)?;
+        let site = match &config.site {
+            Some(folder) if config.light => site::Site::light(folder),
+            Some(folder) => site::Site::load(folder)?,
+            None => site::Site::default(),
+        };
         let mut gateway = gateway::Gateway::new(config.imap, config.smtp, site);
+        gateway.light = config.light;
         if let Some(file) = &config.assistant {
             gateway.assistant = Some(ask::Assistant::load(file)?);
         }
