@@ -11,6 +11,25 @@ use std::path::Path;
 const MAX_FILE: u64 = 128 << 20;
 const MAX_FILES: usize = 500;
 
+const LOADING: &str = "Loading MailCraft&hellip;";
+const MEANWHILE: &str = "<br><a href=\"m/\" target=\"_blank\">Read your mail meanwhile</a>";
+/// Counts the program as it comes. Its bytes are counted unpacked, as the browser gives them.
+const ARRIVING: &str = "\
+async function arriving() {
+  const r = await fetch('./PROGRAM');
+  const part = document.getElementById('mailcraft_part');
+  if (!r.ok || !r.body || !part) return r;
+  let got = 0, shown = -1;
+  const count = new TransformStream({ transform(piece, to) {
+    got += piece.length;
+    const now = Math.min(100, Math.floor(got * 100 / SIZE));
+    if (now !== shown) { shown = now; part.textContent = now + ' %'; }
+    to.enqueue(piece);
+  } });
+  return new Response(r.body.pipeThrough(count), { headers: { 'content-type': 'application/wasm' } });
+}
+";
+
 pub struct File {
     pub kind: &'static str,
     pub whole: Vec<u8>,
@@ -18,6 +37,8 @@ pub struct File {
     pub gzip: Option<Vec<u8>>,
     /// The same in Brotli, when the package brings it (`<name>.br`): far smaller on a slow line.
     pub brotli: Option<Vec<u8>>,
+    /// What it holds, in short: a download cut off goes on from where it was.
+    pub mark: String,
 }
 
 #[derive(Default)]
@@ -54,7 +75,36 @@ impl Site {
                 site.packed(folder, &name);
             }
         }
+        site.tells_how_far();
         Ok(site)
+    }
+
+    /// The first download is long on a slow line: the page says how much of it is there, and
+    /// leads to the light pages meanwhile. (The app takes the whole of `mailcraft_loading` away.)
+    fn tells_how_far(&mut self) {
+        let Some(name) = self.files.keys().find(|n| n.starts_with("init-") && n.ends_with(".js")).cloned() else { return };
+        let Some(program) = self.files.keys().find(|n| n.ends_with("_bg.wasm") && !n.starts_with("voice")).cloned() else { return };
+        let (Some(first), Some(size)) = (self.files.get(&name), self.files.get(&program).map(|f| f.whole.len())) else { return };
+        let script = String::from_utf8_lossy(&first.whole).into_owned();
+        let (asked, kind) = (format!("module_or_path: './{program}'"), first.kind);
+        if !script.contains(&asked) || !self.index.contains(LOADING) {
+            return;
+        }
+        let script = script.replace(&asked, "module_or_path: await arriving()");
+        let (import, rest) = script.split_once('\n').unwrap_or((&script, ""));
+        let whole = format!("{import}\n{}{rest}", ARRIVING.replace("PROGRAM", &program).replace("SIZE", &size.max(1).to_string()));
+        self.files.remove(&name);
+        self.index = self.index.replace(LOADING, &format!("{LOADING}<br><span id=\"mailcraft_part\"></span>{MEANWHILE}"));
+        // (Asked for ahead with its digest it would come in one piece at the end, and nothing to count.)
+        let ahead = self.index.split_once("<link rel=\"preload\"").and_then(|(before, after)| {
+            let (link, after) = after.split_once('>')?;
+            link.contains(&program).then(|| format!("{before}{after}"))
+        });
+        if let Some(index) = ahead {
+            self.index = index;
+        }
+        self.index = self.index.replace(&name, &format!("{name}?part"));
+        self.add(&name, kind, whole.into_bytes());
     }
 
     /// Take the Brotli form of `name` that `folder` has beside it, if any.
@@ -84,10 +134,15 @@ impl Site {
     /// script's address changes with it, for who kept the other one.
     pub fn in_french(&mut self) {
         self.french = true;
-        self.index = self.index.replace("<html lang=\"en\">", "<html lang=\"fr\">").replace(
-            "Loading MailCraft&hellip;",
-            "Chargement de MailCraft&hellip;<br>La premi&egrave;re ouverture peut prendre une &agrave; deux minutes. N&rsquo;actualisez pas la page.",
-        );
+        self.index = self
+            .index
+            .replace("<html lang=\"en\">", "<html lang=\"fr\">")
+            .replace(
+                LOADING,
+                "Chargement de MailCraft&hellip;<br>La premi&egrave;re ouverture peut prendre plusieurs minutes sur une connexion lente. \
+                 Laissez cet onglet ouvert.",
+            )
+            .replace(MEANWHILE, "<br><a href=\"m/\" target=\"_blank\">Lire vos mails en attendant</a>");
         let Some(name) = self.files.keys().find(|n| n.starts_with("init-") && n.ends_with(".js")).cloned() else { return };
         let Some(old) = self.files.remove(&name) else { return };
         let mut whole = b"Object.defineProperty(navigator, 'language', { get: () => 'fr-FR' });\n".to_vec();
@@ -99,6 +154,7 @@ impl Site {
     pub fn add(&mut self, name: &str, kind: &'static str, whole: Vec<u8>) {
         let mut packed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::new(6));
         let gzip = packed.write_all(&whole).and_then(|()| packed.finish()).ok().filter(|z| z.len() < whole.len() / 10 * 9);
-        self.files.insert(name.to_string(), File { kind, whole, gzip, brotli: None });
+        let mark = crate::sessions::digest(&whole).chars().take(24).collect();
+        self.files.insert(name.to_string(), File { kind, whole, gzip, brotli: None, mark });
     }
 }

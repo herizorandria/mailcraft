@@ -29,7 +29,8 @@ PROXY="$(setting PROXY_SYSTEM)"
 [[ -x $HERE/bin/$NAME && -d $HERE/site ]] || stop "paquet incomplet : lancez ce script dans le dossier décompressé."
 "$HERE/bin/$NAME" --help >/dev/null 2>&1 || [[ $? -eq 1 ]] || stop "ce programme n'est pas fait pour ce processeur ($(uname -m))."
 # The light package is the one without the browser app: every screen gets the phone's pages.
-light="" edition="version complète"
+# With the app they come first all the same, at once on any line, and lead to it.
+light=" --light-first" edition="version complète"
 if [[ ! -f $HERE/site/index.html ]]; then light=" --light" edition="version légère"; fi
 for port in 143 587; do
   (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null || stop "rien ne répond sur 127.0.0.1:$port (Dovecot : 143, Exim : 587)."

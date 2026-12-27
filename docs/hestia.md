@@ -21,7 +21,7 @@ Outlook ou un téléphone.
 |---|---|---|
 | Archive | `mailcraft-hestia-light-…` | `mailcraft-hestia-…` |
 | Sur ordinateur | les pages du téléphone, avec les dossiers à gauche | l'application complète, comme le programme de bureau |
-| Première ouverture | quelques dizaines de Ko | plusieurs Mo à télécharger |
+| Première ouverture | quelques dizaines de Ko | les pages légères, puis plusieurs Mo pour « Interface complète » |
 | Navigateur | tous les récents, sans WebGPU ni WebGL | WebGPU ou WebGL2 |
 | Mail dans le navigateur | rien n'y est gardé | gardé jusqu'à la déconnexion |
 | Brouillons sur le serveur | partout | sur téléphone |

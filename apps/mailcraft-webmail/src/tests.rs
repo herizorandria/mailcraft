@@ -298,3 +298,63 @@ fn the_light_version_takes_french_and_brotli_too() {
     assert!(page.contains("Connectez-vous"));
     assert_eq!(g.handle(&ask("GET", "/voice.js", &[("accept-encoding", "br")], b"")).body, b"small");
 }
+
+#[test]
+fn a_download_cut_off_goes_on_from_where_it_was() {
+    let mut s = Site { index: "<head></head>".into(), ..Default::default() };
+    s.add("app_bg.wasm", "application/wasm", b"0123456789".to_vec());
+    let g = Gateway::new(1, 1, s);
+    let get = |fields: &[(&str, &str)]| g.handle(&ask("GET", "/app_bg.wasm", fields, b""));
+    let whole = get(&[]);
+    let mark = header(&whole, "etag").unwrap().to_string();
+    assert_eq!((whole.status, header(&whole, "accept-ranges")), (200, Some("bytes")));
+    let rest = get(&[("range", "bytes=4-"), ("if-range", &mark)]);
+    assert_eq!((rest.status, header(&rest, "content-range"), rest.body.as_slice()), (206, Some("bytes 4-9/10"), b"456789".as_slice()));
+    // Another version by now, or a range that isn't the rest: the whole.
+    for fields in [
+        &[("range", "bytes=4-"), ("if-range", "\"old\"")][..],
+        &[("range", "bytes=2-5")],
+        &[("range", "bytes=10-")],
+        &[("range", "bytes=-3")],
+        &[("range", "junk")],
+    ] {
+        assert_eq!((get(fields).status, get(fields).body.len()), (200, 10), "{fields:?}");
+    }
+    assert_eq!(get(&[("if-none-match", &mark)]).status, 304);
+}
+
+#[test]
+fn the_first_page_says_how_far_the_program_is() {
+    let folder = std::env::temp_dir().join(format!("mailcraft-part-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let index = "<html lang=\"en\"><script src=\"./init-1.js\"></script><link rel=\"modulepreload\" href=\"./app.js\"><link rel=\"preload\" href=\"./app_bg.wasm\" as=\"fetch\"></head>Loading MailCraft&hellip;";
+    for (name, body) in [
+        ("index.html", index),
+        ("init-1.js", "import init from './app.js';\nconst wasm = await init({ module_or_path: './app_bg.wasm' });\n"),
+        ("app_bg.wasm", "wasm"),
+    ] {
+        std::fs::write(folder.join(name), body).unwrap();
+    }
+    let mut s = Site::load(&folder).unwrap();
+    std::fs::remove_dir_all(&folder).unwrap();
+    s.in_french();
+    assert!(
+        s.index.contains("mailcraft_part") && s.index.contains("Lire vos mails en attendant") && s.index.contains("modulepreload"),
+        "{}",
+        s.index
+    );
+    assert!(!s.index.contains("app_bg.wasm") && s.index.contains("</head>"), "{}", s.index);
+    let js = String::from_utf8(s.files["init-1.js"].whole.clone()).unwrap();
+    assert!(js.contains("fetch('./app_bg.wasm')") && js.contains("got * 100 / 4)") && js.contains("module_or_path: await arriving()"), "{js}");
+}
+
+#[test]
+fn the_light_pages_can_come_first_and_lead_to_the_app() {
+    let mut g = alone();
+    g.light_first = true;
+    let page = |path: &str| g.handle(&ask("GET", path, &[], b""));
+    // (Nobody is signed in: the sign-in page either way. Signed in, it is tried with a server in `phone_tests`.)
+    assert_eq!((page("/").status, page("/?full").status), (200, 200));
+    let read = |line: &str| Config::read(line.split_whitespace().map(str::to_string));
+    assert!(read("--site x --light-first").is_ok_and(|c| c.light_first && !c.light) && read("--light-first").is_err());
+}

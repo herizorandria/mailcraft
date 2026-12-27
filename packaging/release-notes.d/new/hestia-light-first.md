@@ -1,0 +1,1 @@
+- MailCraft as webmail: the light pages open first on a computer too, and *Interface complète* opens the browser app, whose first download says how far it is.

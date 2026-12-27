@@ -80,6 +80,8 @@ pub struct Phone<'a> {
     pub signatures: Option<&'a Signatures>,
     /// The light version, which a computer gets as well.
     pub light: bool,
+    /// The browser app is here too.
+    pub whole: bool,
 }
 
 /// What this server offers beside the mail.
@@ -91,6 +93,8 @@ pub struct Has<'a> {
     pub signatures: Option<&'a Signatures>,
     /// The light version, which a computer gets as well.
     pub light: bool,
+    /// The browser app is here too.
+    pub whole: bool,
 }
 
 pub fn handle(r: &Request, s: &Session, smtp: u16, french: bool, has: &Has) -> Response {
@@ -118,6 +122,7 @@ pub fn handle(r: &Request, s: &Session, smtp: u16, french: bool, has: &Has) -> R
         administers: has.administers,
         signatures: has.signatures,
         light: has.light,
+        whole: has.whole,
     };
     let sorry = |status, fr: &'static str, en: &'static str| {
         let text = if french { fr } else { en };
@@ -669,6 +674,10 @@ impl Phone<'_> {
             let label = self.say("Réglages de l'assistant", "Assistant settings");
             out.push_str(&format!("<hr><a href=\"/m/assistant-settings\"><span>{label}</span></a>"));
         }
+        if self.whole {
+            let label = self.say("Interface complète", "Full interface");
+            out.push_str(&format!("<hr><a href=\"/?full\" target=\"_blank\"><span>{label}</span></a>"));
+        }
         out.push_str(&format!("<hr><a href=\"/sign-out\"><span>{}</span></a></nav>", self.say("Se déconnecter", "Sign out")));
         out
     }
@@ -693,10 +702,10 @@ impl Phone<'_> {
             } else {
                 String::new()
             },
-            if self.light {
-                String::new()
+            if self.whole {
+                format!("<p class=\"pad\"><a href=\"/?full\">{}</a></p>", self.say("Interface complète", "Full interface"))
             } else {
-                format!("<p class=\"pad\"><a href=\"/?full\">{}</a></p>", self.say("Version ordinateur", "Desktop version"))
+                String::new()
             },
             self.say("Se déconnecter", "Sign out"),
         ));

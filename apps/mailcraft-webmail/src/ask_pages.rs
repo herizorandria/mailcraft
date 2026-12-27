@@ -92,8 +92,15 @@ pub fn handle(a: &Assistant, r: &Request, rest: &str, s: &Session, smtp: u16, fr
         }
         ("POST", "/do") => {
             let mut desk = lock(&s.desk);
-            let mut p =
-                Phone { w: Work::new(&mut desk, s, smtp), french, helped: true, administers: false, signatures: has.signatures, light: has.light };
+            let mut p = Phone {
+                w: Work::new(&mut desk, s, smtp),
+                french,
+                helped: true,
+                administers: false,
+                signatures: has.signatures,
+                light: has.light,
+                whole: has.whole,
+            };
             match field("n").parse().map_err(|_| No::NotFound).and_then(|n| agree(&mut p, &mut talk, n)) {
                 Err(No::Server(t)) => failed(&t),
                 _ => back(),
@@ -101,8 +108,15 @@ pub fn handle(a: &Assistant, r: &Request, rest: &str, s: &Session, smtp: u16, fr
         }
         ("POST", "/touch") => {
             let mut desk = lock(&s.desk);
-            let mut p =
-                Phone { w: Work::new(&mut desk, s, smtp), french, helped: true, administers: false, signatures: has.signatures, light: has.light };
+            let mut p = Phone {
+                w: Work::new(&mut desk, s, smtp),
+                french,
+                helped: true,
+                administers: false,
+                signatures: has.signatures,
+                light: has.light,
+                whole: has.whole,
+            };
             match field("n").parse().map_err(|_| No::NotFound).and_then(|n| touch(&mut p, &mut talk, n, field("what"))) {
                 Err(No::Server(t)) => failed(&t),
                 _ => back(),
@@ -123,8 +137,15 @@ pub fn handle(a: &Assistant, r: &Request, rest: &str, s: &Session, smtp: u16, fr
             let Some(Offer::Write { to, cc, subject, text, about, how }) = offer else { return back() };
             drop(talk);
             let mut desk = lock(&s.desk);
-            let mut p =
-                Phone { w: Work::new(&mut desk, s, smtp), french, helped: true, administers: false, signatures: has.signatures, light: has.light };
+            let mut p = Phone {
+                w: Work::new(&mut desk, s, smtp),
+                french,
+                helped: true,
+                administers: false,
+                signatures: has.signatures,
+                light: has.light,
+                whole: has.whole,
+            };
             let mut m = match how.as_str() {
                 "" => mailcraft_mime::Message::default(),
                 how => match p.answer_to(&about, how) {

@@ -59,6 +59,8 @@ pub struct Config {
     pub site: Option<PathBuf>,
     /// Without the browser app: the pages of the phone's serve every screen.
     pub light: bool,
+    /// Those pages first, and the browser app from a link of theirs.
+    pub light_first: bool,
     pub listen: Listen,
     pub imap: u16,
     pub smtp: u16,
@@ -73,13 +75,14 @@ pub struct Config {
     pub company_signatures: Option<PathBuf>,
 }
 
-const USAGE: &str = "usage: mailcraft-webmail (--site <folder of the browser app> | --light [--site <folder of the microphone>]) [--listen 127.0.0.1:8025 | unix:<socket>] [--imap 143] [--smtp 587] [--assistant <settings.json> | --assistant-settings <folder> --administrators <file>] [--signatures <folder> [--company-signatures <folder>]]";
+const USAGE: &str = "usage: mailcraft-webmail (--site <folder of the browser app> [--light-first] | --light [--site <folder of the microphone>]) [--listen 127.0.0.1:8025 | unix:<socket>] [--imap 143] [--smtp 587] [--assistant <settings.json> | --assistant-settings <folder> --administrators <file>] [--signatures <folder> [--company-signatures <folder>]]";
 
 impl Config {
     fn read(args: impl Iterator<Item = String>) -> Result<Config, String> {
         let mut c = Config {
             site: None,
             light: false,
+            light_first: false,
             listen: Listen::Port(SocketAddr::from(([127, 0, 0, 1], 8025))),
             imap: 143,
             smtp: 587,
@@ -93,6 +96,10 @@ impl Config {
         while let Some(name) = args.next() {
             if name == "--light" {
                 c.light = true;
+                continue;
+            }
+            if name == "--light-first" {
+                c.light_first = true;
                 continue;
             }
             let value = args.next().ok_or_else(|| format!("{name} needs a value"))?;
@@ -143,6 +150,7 @@ fn main() -> ExitCode {
         }
         let mut gateway = gateway::Gateway::new(config.imap, config.smtp, site);
         gateway.light = config.light;
+        gateway.light_first = config.light_first;
         if let Some(file) = &config.assistant {
             gateway.set_assistant(Some(ask::Assistant::load(file)?));
         }

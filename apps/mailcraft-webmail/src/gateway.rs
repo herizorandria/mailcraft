@@ -117,11 +117,23 @@ pub struct Gateway {
     pub signatures: Option<Signatures>,
     /// The light version: no browser app and no API for it.
     pub light: bool,
+    /// The light pages first, on a computer too; the browser app when it is asked for.
+    pub light_first: bool,
 }
 
 impl Gateway {
     pub fn new(imap: u16, smtp: u16, site: Site) -> Gateway {
-        Gateway { imap, smtp, site, sessions: Sessions::default(), assistant: RwLock::default(), settings: None, signatures: None, light: false }
+        Gateway {
+            imap,
+            smtp,
+            site,
+            sessions: Sessions::default(),
+            assistant: RwLock::default(),
+            settings: None,
+            signatures: None,
+            light: false,
+            light_first: false,
+        }
     }
 
     pub fn set_assistant(&self, a: Option<ask::Assistant>) {
@@ -169,7 +181,8 @@ impl Gateway {
                     administers: administers.is_some(),
                     voice: self.site.files.contains_key("voice.js"),
                     signatures: self.signatures.as_ref(),
-                    light: self.light,
+                    light: self.light || self.light_first && !handheld(r),
+                    whole: !self.light,
                 };
                 let answer = phone::handle(r, &s, self.smtp, self.french(r), &has);
                 if answer.status == 401 {
@@ -203,12 +216,23 @@ impl Gateway {
     fn file(&self, r: &Request, name: &str) -> Response {
         let Some(f) = self.site.files.get(name) else { return Response::text(404, "nothing here") };
         // (Each name holds its content's digest, but the fonts' and licences'.)
-        let answer = |body: &[u8]| Response::new(200, f.kind, body).with("cache-control", "public, max-age=2592000").with("vary", "accept-encoding");
+        let answer = |body: &[u8], how: &str| {
+            // Each form of it is another content, and has another mark.
+            let mark = format!("\"{}{how}\"", f.mark);
+            let part = r.field("range").filter(|_| r.field("if-range").is_none_or(|m| m == mark)).and_then(|v| from(v, body.len()));
+            let sent = match part {
+                Some(at) => Response::new(206, f.kind, body.get(at..).unwrap_or_default())
+                    .with("content-range", format!("bytes {at}-{}/{}", body.len().saturating_sub(1), body.len())),
+                None if r.field("if-none-match") == Some(mark.as_str()) => Response::new(304, f.kind, ""),
+                None => Response::new(200, f.kind, body),
+            };
+            sent.with("cache-control", "public, max-age=2592000").with("vary", "accept-encoding").with("accept-ranges", "bytes").with("etag", mark)
+        };
         let takes = |how: &str| r.field("accept-encoding").is_some_and(|v| v.split(',').any(|c| c.trim().split(';').next() == Some(how)));
         match (&f.brotli, &f.gzip) {
-            (Some(z), _) if takes("br") => answer(z).with("content-encoding", "br"),
-            (_, Some(z)) if takes("gzip") => answer(z).with("content-encoding", "gzip"),
-            _ => answer(&f.whole),
+            (Some(z), _) if takes("br") => answer(z, "-br").with("content-encoding", "br"),
+            (_, Some(z)) if takes("gzip") => answer(z, "-gz").with("content-encoding", "gzip"),
+            _ => answer(&f.whole, ""),
         }
     }
 
@@ -218,8 +242,7 @@ impl Gateway {
 
     fn home(&self, r: &Request) -> Response {
         let signed = r.cookie(COOKIE).and_then(|c| self.sessions.of_cookie(c));
-        let small =
-            self.light || r.query != "full" && r.field("user-agent").is_some_and(|a| ["Mobile", "Android", "iPhone"].iter().any(|p| a.contains(p)));
+        let small = self.light || r.query != "full" && (self.light_first || handheld(r));
         match (signed, origin(r)) {
             (Some(_), _) if small => Response::to("/m/"),
             (Some(s), Some(origin)) => Response::page(
@@ -323,6 +346,18 @@ fn origin(r: &Request) -> Option<String> {
     let name = host.rsplit_once(':').map_or(host, |(n, _)| n);
     let scheme = if matches!(name, "localhost" | "127.0.0.1") { "http" } else { "https" };
     Some(format!("{scheme}://{host}"))
+}
+
+fn handheld(r: &Request) -> bool {
+    r.field("user-agent").is_some_and(|a| ["Mobile", "Android", "iPhone"].iter().any(|p| a.contains(p)))
+}
+
+/// Where a `Range` goes on from, when it asks for all that is left: what a browser does with a
+/// download cut off. (Any other range gets the whole, as is allowed.)
+fn from(range: &str, size: usize) -> Option<usize> {
+    let (at, end) = range.trim().strip_prefix("bytes=")?.split_once('-')?;
+    let at = at.parse::<usize>().ok().filter(|at| *at > 0 && *at < size)?;
+    (end.is_empty() || end.parse::<usize>().is_ok_and(|e| e + 1 >= size)).then_some(at)
 }
 
 /// Whether a request was made by a page of this site: a browser says where a form comes from.
