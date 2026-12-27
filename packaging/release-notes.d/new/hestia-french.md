@@ -1,0 +1,1 @@
+- MailCraft as webmail: in French on a HestiaCP server whatever the browser says (`MAILCRAFT_LANGUAGE`), the app's files in Brotli, and each sign-in in the service's log with its address and where it came from (docs/hestia.md).

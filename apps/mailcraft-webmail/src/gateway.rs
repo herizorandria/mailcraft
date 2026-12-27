@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What each address answers, without a socket: [`Gateway::handle`] takes a request read whole.
 
+use std::io::Write as _;
+
 use mailcraft_model::secret::Secret;
 use serde_json::{Value, json};
 
@@ -145,7 +147,7 @@ impl Gateway {
                     signatures: self.signatures.as_ref(),
                     light: self.light,
                 };
-                let answer = phone::handle(r, &s, self.smtp, french(r), &has);
+                let answer = phone::handle(r, &s, self.smtp, self.french(r), &has);
                 if answer.status == 401 {
                     self.sessions.end(&s);
                     return Response::to("/");
@@ -177,12 +179,17 @@ impl Gateway {
     fn file(&self, r: &Request, name: &str) -> Response {
         let Some(f) = self.site.files.get(name) else { return Response::text(404, "nothing here") };
         // (Each name holds its content's digest, but the fonts' and licences'.)
-        let answer = |body: &[u8]| Response::new(200, f.kind, body).with("cache-control", "public, max-age=604800").with("vary", "accept-encoding");
-        let takes = r.field("accept-encoding").is_some_and(|v| v.split(',').any(|c| c.trim().split(';').next() == Some("gzip")));
-        match &f.gzip {
-            Some(z) if takes => answer(z).with("content-encoding", "gzip"),
+        let answer = |body: &[u8]| Response::new(200, f.kind, body).with("cache-control", "public, max-age=2592000").with("vary", "accept-encoding");
+        let takes = |how: &str| r.field("accept-encoding").is_some_and(|v| v.split(',').any(|c| c.trim().split(';').next() == Some(how)));
+        match (&f.brotli, &f.gzip) {
+            (Some(z), _) if takes("br") => answer(z).with("content-encoding", "br"),
+            (_, Some(z)) if takes("gzip") => answer(z).with("content-encoding", "gzip"),
             _ => answer(&f.whole),
         }
+    }
+
+    fn french(&self, r: &Request) -> bool {
+        self.site.french || r.field("accept-language").is_some_and(|l| l.trim_start().to_ascii_lowercase().starts_with("fr"))
     }
 
     fn home(&self, r: &Request) -> Response {
@@ -195,7 +202,7 @@ impl Gateway {
                 200,
                 pages::app(&self.site.index, &s.email, s.token.as_str(), &origin, self.signatures.as_ref().map(|all| all.of(&s.email))),
             ),
-            _ => Response::page(200, pages::sign_in(french(r), "", None, self.light)),
+            _ => Response::page(200, pages::sign_in(self.french(r), "", None, self.light)),
         }
     }
 
@@ -207,7 +214,7 @@ impl Gateway {
         let form = form(&r.body);
         let field = |name: &str| form.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str()).unwrap_or_default();
         let email = field("email").trim().to_lowercase();
-        let again = |status, no| Response::page(status, pages::sign_in(french(r), &email, Some(no), self.light));
+        let again = |status, no| Response::page(status, pages::sign_in(self.french(r), &email, Some(no), self.light));
         let sound = email.len() <= 254 && email.contains('@') && email.chars().all(|c| c.is_ascii_graphic() && !"\"\\<>".contains(c));
         let password = Secret::new(field("password"));
         if !sound || password.as_str().is_empty() || password.as_str().len() > 1_000 || password.as_str().contains(['\r', '\n', '\0']) {
@@ -231,6 +238,9 @@ impl Gateway {
             self.sessions.close(old);
         }
         let Some(cookie) = self.sessions.open(&email, password, desk) else { return again(503, No::Unreachable) };
+        // Who signed in, and from where: what tells the server's owner of a stolen password.
+        // (Written, not `println!`, which ends the request when nobody reads the output.)
+        let _ = writeln!(std::io::stdout(), "mailcraft-webmail: signed in {email} from {from}");
         let whose = digest(email.as_bytes());
         let answer = Response::to("/")
             .with("set-cookie", format!("{COOKIE}={cookie}; {KEEP}"))
@@ -286,10 +296,6 @@ fn origin(r: &Request) -> Option<String> {
 /// Whether a request was made by a page of this site: a browser says where a form comes from.
 fn own_form(r: &Request) -> bool {
     r.field("origin").is_some_and(|o| origin(r).as_deref() == Some(o))
-}
-
-fn french(r: &Request) -> bool {
-    r.field("accept-language").is_some_and(|l| l.trim_start().to_ascii_lowercase().starts_with("fr"))
 }
 
 /// The most fields of a form: a page of messages, each with its tick, and what goes with them.

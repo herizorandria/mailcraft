@@ -15,7 +15,8 @@ stop() { echo "Erreur : $*" >&2; exit 1; }
 [[ $EUID -eq 0 ]] || stop "lancez ce script en root (sudo ./install.sh)."
 [[ -f /etc/hestiacp/hestia.conf ]] || stop "HestiaCP n'est pas installé sur ce serveur."
 # shellcheck source=/dev/null
-source /etc/hestiacp/hestia.conf
+# Its last line fails when there is no local.conf, which is the usual case.
+source /etc/hestiacp/hestia.conf || true
 : "${HESTIA:=/usr/local/hestia}"
 BIN="$HESTIA/bin"
 setting() { sed -n "s/^$1='\(.*\)'\$/\1/p" "$HESTIA/conf/hestia.conf" | head -n1; }

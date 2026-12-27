@@ -8,7 +8,8 @@ set -euo pipefail
 NAME=mailcraft-webmail
 [[ $EUID -eq 0 ]] || { echo "Erreur : lancez ce script en root." >&2; exit 1; }
 # shellcheck source=/dev/null
-source /etc/hestiacp/hestia.conf
+# Its last line fails when there is no local.conf, which is the usual case.
+source /etc/hestiacp/hestia.conf || true
 : "${HESTIA:=/usr/local/hestia}"
 BIN="$HESTIA/bin"
 now="$(sed -n "s/^WEBMAIL_SYSTEM='\(.*\)'\$/\1/p" "$HESTIA/conf/hestia.conf" | head -n1)"

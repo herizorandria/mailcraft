@@ -31,6 +31,12 @@ if [[ -n $LIGHT ]]; then
 else
   cp -R "$SITE" "$WORK/$NAME/site"
 fi
+# Brotli beside each file worth it: far less than gzip on a slow line. The gateway sends it to who takes it.
+if command -v brotli >/dev/null; then
+  find "$WORK/$NAME/site" -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.css' -o -name '*.ttf' \) -exec brotli -q 11 -k {} +
+else
+  echo "warning: no brotli: the files go out in gzip" >&2
+fi
 cp -R "$HERE/templates" "$HERE/mailcraft-webmail.service" "$HERE/install.sh" "$HERE/uninstall.sh" "$HERE/assistant.sh" "$WORK/$NAME/"
 cp "$ROOT/docs/hestia.md" "$WORK/$NAME/LISEZMOI.md"
 cp "$ROOT"/LICENSE* "$WORK/$NAME/"

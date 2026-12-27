@@ -8,7 +8,7 @@
 //!   server on loopback only.
 //! - It keeps nothing on disk but the signatures people set ([`signatures`]). Who is signed in, their password among it, is in memory
 //!   ([`sessions`]), overwritten when they sign out, when the time is up and when it stops.
-//! - It logs no address, no password and nothing of a message.
+//! - It logs each sign-in, whose and from where, and no password and nothing of a message.
 //!
 //! ```text
 //! mailcraft-webmail --site /opt/mailcraft-webmail/site [--listen 127.0.0.1:8025] [--imap 143] [--smtp 587]
@@ -121,11 +121,14 @@ impl Config {
 fn main() -> ExitCode {
     let run = || -> Result<(), String> {
         let config = Config::read(std::env::args().skip(1)).map_err(|e| format!("{e}\n{USAGE}"))?;
-        let site = match &config.site {
+        let mut site = match &config.site {
             Some(folder) if config.light => site::Site::light(folder),
             Some(folder) => site::Site::load(folder)?,
             None => site::Site::default(),
         };
+        if std::env::var("MAILCRAFT_LANGUAGE").as_deref() == Ok("fr") {
+            site.in_french();
+        }
         let mut gateway = gateway::Gateway::new(config.imap, config.smtp, site);
         gateway.light = config.light;
         if let Some(file) = &config.assistant {

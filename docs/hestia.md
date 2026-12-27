@@ -194,6 +194,10 @@ programme sur le serveur, traduit. Il ne garde sur le disque que les signatures.
 - **Envoi.** On n'envoie que depuis l'adresse avec laquelle on est connecté.
 - **Sur le serveur.** Le service tourne sous son propre utilisateur, sans aucun droit, et ne peut
   joindre que la machine elle-même (et internet, si vous allumez l'assistant). Seul nginx accède à son socket.
+- **Dans le journal du service.** Chaque connexion réussie : l'adresse mail, l'adresse IP et l'heure, pour
+  repérer un mot de passe volé (`journalctl -u mailcraft-webmail | grep "signed in"`). Jamais de mot de
+  passe ni de contenu de message. Ce sont des données personnelles : la durée de conservation est celle du
+  journal de votre serveur.
 - **Dans le navigateur.** Un message n'est téléchargé que quand on l'ouvre. Le navigateur garde
   l'expéditeur, l'objet et le début de chacun, pour rouvrir vite. **Se déconnecter** les
   efface, avec les brouillons non envoyés : à faire sur un ordinateur partagé.
@@ -207,4 +211,5 @@ programme sur le serveur, traduit. Il ne garde sur le disque que les signatures.
 | Page « 502 Bad Gateway » | le service est arrêté : `systemctl restart mailcraft-webmail` |
 | « Le serveur de mail ne répond pas » | `systemctl status dovecot exim4` |
 | Une page blanche ou un message sur WebGL | ajoutez `?webgl` à l'adresse, ou essayez un navigateur récent |
+| Changer la langue | tout est en français ; pour suivre le navigateur : `systemctl edit mailcraft-webmail`, puis `[Service]` et `Environment=MAILCRAFT_LANGUAGE=` sur deux lignes, et redémarrez le service |
 | Les anciens écrans restent après une mise à jour | rechargez la page |

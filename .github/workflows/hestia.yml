@@ -91,8 +91,8 @@ jobs:
           toolchain: 1.98.1
           targets: ${{ matrix.arch }}-unknown-linux-musl
       # Static, so that it runs on every Debian and Ubuntu HestiaCP does.
-      - name: musl
-        run: .github/scripts/apt-mirrors.sh && sudo apt-get install -y musl-tools
+      - name: musl and brotli
+        run: .github/scripts/apt-mirrors.sh && sudo apt-get install -y musl-tools brotli
       - name: Test
         run: cargo test --locked -p mailcraft-webmail
       # Without the catalogues of the desktop app (21 MB): the gateway has its own few words.

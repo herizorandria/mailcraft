@@ -1,0 +1,1 @@
+- `install.sh` and `uninstall.sh` for HestiaCP no longer stop without a word on a server that has no `local.conf`, which is the usual case.
