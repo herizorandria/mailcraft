@@ -58,7 +58,8 @@ sed "s/@GROUP@/$group/; s/ @LIGHT@/$light/" "$HERE/$NAME.service" >"/etc/systemd
 extra="/etc/systemd/system/$NAME.service.d/assistant.conf"
 if [[ -f $extra ]]; then
   start="$(sed -n 's/^ExecStart=//p' "/etc/systemd/system/$NAME.service")"
-  sed -i "s#^ExecStart=/.*#ExecStart=$start --assistant /etc/$NAME/assistant.json#" "$extra"
+  with="$(sed -n 's/^ExecStart=\/.*\( --assistant.*\)$/\1/p' "$extra")"
+  sed -i "s#^ExecStart=/.*#ExecStart=$start${with:- --assistant /etc/$NAME/assistant.json}#" "$extra"
 fi
 systemctl daemon-reload
 systemctl enable --quiet "$NAME"

@@ -57,7 +57,7 @@ pub fn handle(a: &Assistant, r: &Request, rest: &str, s: &Session, smtp: u16, fr
         return back().with("set-cookie", format!("{AGREED}={mark}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=31536000"));
     }
     if !agreed {
-        return if r.method == "GET" { consent(&provider, french) } else { back() };
+        return if r.method == "GET" { consent(&provider, french, has.administers) } else { back() };
     }
     let mut talk = lock(&s.talk);
     match (r.method.as_str(), rest) {
@@ -65,7 +65,7 @@ pub fn handle(a: &Assistant, r: &Request, rest: &str, s: &Session, smtp: u16, fr
             if let Some((_, id)) = form(r.query.as_bytes()).iter().find(|(k, _)| k == "about") {
                 talk.about = if crate::imap::place(id).is_some() { id.clone() } else { String::new() };
             }
-            sheet(&talk, french, has.voice)
+            sheet(&talk, french, has.voice, has.administers)
         }
         ("POST", "" | "/") => {
             let said: String = field("said").trim().chars().filter(|c| *c == '\n' || !c.is_control()).take(4_000).collect();
@@ -87,7 +87,8 @@ pub fn handle(a: &Assistant, r: &Request, rest: &str, s: &Session, smtp: u16, fr
         }
         ("POST", "/do") => {
             let mut desk = lock(&s.desk);
-            let mut p = Phone { w: Work::new(&mut desk, s, smtp), french, helped: true, signatures: has.signatures, light: has.light };
+            let mut p =
+                Phone { w: Work::new(&mut desk, s, smtp), french, helped: true, administers: false, signatures: has.signatures, light: has.light };
             match field("n").parse().map_err(|_| No::NotFound).and_then(|n| agree(&mut p, &mut talk, n)) {
                 Err(No::Server(t)) => failed(&t),
                 _ => back(),
@@ -98,7 +99,8 @@ pub fn handle(a: &Assistant, r: &Request, rest: &str, s: &Session, smtp: u16, fr
             let Some(Offer::Write { to, cc, subject, text, about, how }) = offer else { return back() };
             drop(talk);
             let mut desk = lock(&s.desk);
-            let mut p = Phone { w: Work::new(&mut desk, s, smtp), french, helped: true, signatures: has.signatures, light: has.light };
+            let mut p =
+                Phone { w: Work::new(&mut desk, s, smtp), french, helped: true, administers: false, signatures: has.signatures, light: has.light };
             let mut m = match how.as_str() {
                 "" => mailcraft_mime::Message::default(),
                 how => match p.answer_to(&about, how) {
@@ -118,7 +120,13 @@ pub fn handle(a: &Assistant, r: &Request, rest: &str, s: &Session, smtp: u16, fr
     }
 }
 
-fn consent(provider: &str, french: bool) -> Response {
+/// The way to the settings, for whom they are.
+fn settings(french: bool, administers: bool) -> String {
+    let label = if french { "Réglages de l'assistant" } else { "Assistant settings" };
+    if administers { format!("<p class=\"pad\"><a href=\"/m/assistant-settings\">{label}</a></p>") } else { String::new() }
+}
+
+fn consent(provider: &str, french: bool, administers: bool) -> Response {
     let who = escape(provider);
     let text = if french {
         format!(
@@ -135,12 +143,13 @@ fn consent(provider: &str, french: bool) -> Response {
     };
     let (yes, title, back) = if french { ("J'accepte", "Assistant", "Retour") } else { ("I agree", "Assistant", "Back") };
     let main = format!(
-        "<section class=\"sheet\"><div class=\"pad\">{text}<form method=\"post\" action=\"/m/ask/agree\"><button class=\"go\">{yes}</button></form></div></section>"
+        "<section class=\"sheet\"><div class=\"pad\">{text}<form method=\"post\" action=\"/m/ask/agree\"><button class=\"go\">{yes}</button></form></div>{}</section>",
+        settings(french, administers)
     );
     shown(200, page(french, title, &format!("<a href=\"/m/\" aria-label=\"{back}\">{}</a><h1>{title}</h1>", icon("back")), &main))
 }
 
-fn sheet(talk: &Talk, french: bool, voice: bool) -> Response {
+fn sheet(talk: &Talk, french: bool, voice: bool, administers: bool) -> Response {
     let say = |fr: &'static str, en: &'static str| if french { fr } else { en };
     let mut main = String::from("<section class=\"sheet\"><div class=\"talk\" aria-live=\"polite\">");
     let last = talk.lines.iter().rposition(|l| matches!(l, Line::Reply(_)));
@@ -216,6 +225,7 @@ fn sheet(talk: &Talk, french: bool, voice: bool) -> Response {
             say("Nouvelle conversation", "New conversation")
         ));
     }
+    main.push_str(&settings(french, administers));
     main.push_str("</section>");
     if voice {
         main.push_str("<script type=\"module\" src=\"/m/ask/start.js\"></script>");

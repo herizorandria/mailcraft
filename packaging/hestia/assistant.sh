@@ -7,11 +7,14 @@
 # service. Without this script the service can't reach anything but this machine.
 #
 # Usage (as root): assistant.sh          asks what it needs
+#                  assistant.sh page admin@example.org …
+#                                        nothing set here: these addresses set it up in MailCraft
 #                  assistant.sh off      turns it off and erases the key
 set -euo pipefail
 NAME=mailcraft-webmail
 CONF=/etc/$NAME
 DROP=/etc/systemd/system/$NAME.service.d
+KEPT=/var/lib/$NAME/assistant
 stop() { echo "Erreur : $*" >&2; exit 1; }
 [[ $EUID -eq 0 ]] || stop "lancez ce script en root."
 [[ -f /etc/systemd/system/$NAME.service ]] || stop "installez d'abord MailCraft (install.sh)."
@@ -26,7 +29,8 @@ restart() {
   return 1
 }
 off() {
-  rm -f "$DROP/assistant.conf" "$CONF/assistant.json" "$CONF/assistant-key"
+  rm -f "$DROP/assistant.conf" "$CONF/assistant.json" "$CONF/assistant-key" "$CONF/administrators"
+  rm -rf "$KEPT"
   rmdir "$DROP" 2>/dev/null || true
   restart
 }
@@ -36,7 +40,33 @@ if [[ ${1:-} == off ]]; then
   echo "L'assistant est arrêté et la clé est effacée."
   exit 0
 fi
-[[ -z ${1:-} ]] || stop "usage : assistant.sh [off]"
+if [[ ${1:-} == page ]]; then
+  shift
+  [[ $# -gt 0 ]] || stop "quelles adresses règlent l'assistant ? assistant.sh page vous@votredomaine"
+  for who in "$@"; do [[ $who =~ ^[^[:space:]@#]+@[A-Za-z0-9.-]+$ ]] || stop "$who n'est pas une adresse."; done
+  install -d -m 755 "$CONF" "$DROP"
+  printf '%s\n' "$@" >"$CONF/administrators"
+  chmod 644 "$CONF/administrators"
+  start="$(sed -n 's/^ExecStart=//p' "/etc/systemd/system/$NAME.service")"
+  cat >"$DROP/assistant.conf" <<F
+# Written by assistant.sh; "assistant.sh off" takes it away.
+[Service]
+ExecStart=
+ExecStart=$start --assistant-settings $KEPT --administrators $CONF/administrators
+# The provider is on the internet, at an address typed in MailCraft.
+IPAddressDeny=
+IPAddressAllow=
+F
+  # What was set here before goes: the page starts empty.
+  rm -f "$CONF/assistant.json" "$CONF/assistant-key"
+  if ! restart; then
+    off || true
+    stop "le service n'a pas démarré avec cette page : l'assistant est arrêté."
+  fi
+  echo "Connectez-vous à MailCraft avec l'une de ces adresses, puis touchez « Assistant » (ou ouvrez /m/assistant-settings)."
+  exit 0
+fi
+[[ -z ${1:-} ]] || stop "usage : assistant.sh [page ADRESSE… | off]"
 version="$(systemctl --version | sed -n '1s/^systemd \([0-9]\+\).*/\1/p')"
 [[ ${version:-0} -ge 247 ]] || stop "il faut systemd 247 ou plus récent (Debian 11, Ubuntu 22.04)."
 

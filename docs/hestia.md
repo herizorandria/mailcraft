@@ -120,6 +120,17 @@ Le script demande le fournisseur (Groq, Google Gemini, OpenAI, ou **Autre** : l'
 serveur compatible OpenAI) et votre clé, qui ne s'affiche pas.
 Il faut systemd 247 ou plus récent (Debian 11, Ubuntu 22.04). `assistant.sh off` l'arrête et efface la clé.
 
+**Tout régler dans MailCraft.** Pour ne rien écrire sur le serveur, dites seulement qui a le droit :
+
+```sh
+/opt/mailcraft-webmail/assistant.sh page vous@votredomaine
+```
+
+Cette personne touche **Assistant** (ou *Dossiers › Réglages de l'assistant*), tape l'adresse, la clé et le modèle,
+puis **Tester** et **Enregistrer**. Rien n'est rempli d'avance ; **Voir les modèles** montre ceux du serveur.
+Le changement vaut tout de suite, pour toutes les boîtes. La clé ne s'affiche plus jamais, et une autre adresse
+de serveur demande la sienne.
+
 Le bouton **Assistant** apparaît alors sur chaque liste et sur chaque message, et, dans la version complète,
 en haut à droite de la fenêtre : il ouvre l'assistant dans un onglet, à propos du message choisi. On écrit sa demande, ou on touche **Parler** : « résume mes mails non lus »,
 « archive les newsletters », « réponds à Vola que c'est d'accord ». **Écouter** lit la réponse.

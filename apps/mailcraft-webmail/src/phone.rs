@@ -76,6 +76,7 @@ pub struct Phone<'a> {
     pub french: bool,
     /// Whether there is an assistant to ask.
     pub helped: bool,
+    pub administers: bool,
     pub signatures: Option<&'a Signatures>,
     /// The light version, which a computer gets as well.
     pub light: bool,
@@ -84,6 +85,8 @@ pub struct Phone<'a> {
 /// What this server offers beside the mail.
 pub struct Has<'a> {
     pub assistant: Option<&'a Assistant>,
+    /// Whether this person sets the assistant up for everybody.
+    pub administers: bool,
     pub voice: bool,
     pub signatures: Option<&'a Signatures>,
     /// The light version, which a computer gets as well.
@@ -103,11 +106,19 @@ pub fn handle(r: &Request, s: &Session, smtp: u16, french: bool, has: &Has) -> R
     if let Some(rest) = r.path.strip_prefix("/m/ask") {
         return match has.assistant {
             Some(a) => crate::ask_pages::handle(a, r, rest, s, smtp, french, has),
+            None if has.administers => Response::to("/m/assistant-settings"),
             None => Response::to("/m/"),
         };
     }
     let mut desk = lock(&s.desk);
-    let mut p = Phone { w: Work::new(&mut desk, s, smtp), french, helped: has.assistant.is_some(), signatures: has.signatures, light: has.light };
+    let mut p = Phone {
+        w: Work::new(&mut desk, s, smtp),
+        french,
+        helped: has.assistant.is_some(),
+        administers: has.administers,
+        signatures: has.signatures,
+        light: has.light,
+    };
     let sorry = |status, fr: &'static str, en: &'static str| {
         let text = if french { fr } else { en };
         let main = format!(
@@ -654,6 +665,10 @@ impl Phone<'_> {
         if self.signatures.is_some() {
             out.push_str("<hr><a href=\"/m/signature\"><span>Signature</span></a>");
         }
+        if self.administers {
+            let label = self.say("Réglages de l'assistant", "Assistant settings");
+            out.push_str(&format!("<hr><a href=\"/m/assistant-settings\"><span>{label}</span></a>"));
+        }
         out.push_str(&format!("<hr><a href=\"/sign-out\"><span>{}</span></a></nav>", self.say("Se déconnecter", "Sign out")));
         out
     }
@@ -670,9 +685,14 @@ impl Phone<'_> {
             ));
         }
         main.push_str(&format!(
-            "</ul></section><p class=\"pad\">{}</p>{}{}<p class=\"pad\"><a href=\"/sign-out\">{}</a></p>",
+            "</ul></section><p class=\"pad\">{}</p>{}{}{}<p class=\"pad\"><a href=\"/sign-out\">{}</a></p>",
             escape(&self.w.session.email),
             if self.signatures.is_some() { "<p class=\"pad\"><a href=\"/m/signature\">Signature</a></p>" } else { "" },
+            if self.administers {
+                format!("<p class=\"pad\"><a href=\"/m/assistant-settings\">{}</a></p>", self.say("Réglages de l'assistant", "Assistant settings"))
+            } else {
+                String::new()
+            },
             if self.light {
                 String::new()
             } else {

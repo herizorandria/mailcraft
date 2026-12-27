@@ -1,0 +1,1 @@
+- MailCraft as webmail: an administrator sets the assistant's address, key and models on a page of MailCraft's, with nothing filled in beforehand (`assistant.sh page you@example.org`, docs/hestia.md).

@@ -37,8 +37,8 @@ fn calls(name: &str, a: Value) -> Value {
 }
 
 fn gateway(imap: u16, smtp: u16, played: &Played) -> Gateway {
-    let mut g = Gateway::new(imap, smtp, Site { index: "<head></head>".into(), ..Default::default() });
-    g.assistant = Some(Assistant::new(Config::default().with_key("k"), Box::new(played.clone())));
+    let g = Gateway::new(imap, smtp, Site { index: "<head></head>".into(), ..Default::default() });
+    g.set_assistant(Some(Assistant::new(Config::default().with_key("k"), Box::new(played.clone()))));
     g
 }
 

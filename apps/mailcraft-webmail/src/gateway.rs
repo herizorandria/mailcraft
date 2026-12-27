@@ -3,10 +3,12 @@
 //! What each address answers, without a socket: [`Gateway::handle`] takes a request read whole.
 
 use std::io::Write as _;
+use std::sync::{Arc, PoisonError, RwLock};
 
 use mailcraft_model::secret::Secret;
 use serde_json::{Value, json};
 
+use crate::assistant_settings::{Settings, Then};
 use crate::imap::{Desk, Trouble};
 use crate::pages::{self, No};
 use crate::sessions::{Session, Sessions, digest, lock};
@@ -109,7 +111,9 @@ pub struct Gateway {
     smtp: u16,
     site: Site,
     sessions: Sessions,
-    pub assistant: Option<ask::Assistant>,
+    /// Another takes its place when an administrator changes the settings.
+    assistant: RwLock<Option<Arc<ask::Assistant>>>,
+    pub settings: Option<Settings>,
     pub signatures: Option<Signatures>,
     /// The light version: no browser app and no API for it.
     pub light: bool,
@@ -117,7 +121,16 @@ pub struct Gateway {
 
 impl Gateway {
     pub fn new(imap: u16, smtp: u16, site: Site) -> Gateway {
-        Gateway { imap, smtp, site, sessions: Sessions::default(), assistant: None, signatures: None, light: false }
+        Gateway { imap, smtp, site, sessions: Sessions::default(), assistant: RwLock::default(), settings: None, signatures: None, light: false }
+    }
+
+    pub fn set_assistant(&self, a: Option<ask::Assistant>) {
+        *self.assistant.write().unwrap_or_else(PoisonError::into_inner) = a.map(Arc::new);
+    }
+
+    /// (Taken out, not borrowed: a request that takes its time doesn't hold up a change.)
+    fn assistant(&self) -> Option<Arc<ask::Assistant>> {
+        self.assistant.read().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     pub fn sweep(&self) {
@@ -141,8 +154,19 @@ impl Gateway {
                 if r.method != "GET" && !(r.method == "POST" && own_form(r)) {
                     return Response::text(403, "the form must come from this site");
                 }
+                let administers = self.settings.as_ref().filter(|all| all.is_administrator(&s.email));
+                if path == "/m/assistant-settings" {
+                    let Some(settings) = administers else { return Response::to("/m/") };
+                    let (answer, then) = settings.handle(r, self.french(r));
+                    if let Then::Use(a) = then {
+                        self.set_assistant(a.map(|a| *a));
+                    }
+                    return answer;
+                }
+                let assistant = self.assistant();
                 let has = phone::Has {
-                    assistant: self.assistant.as_ref(),
+                    assistant: assistant.as_deref(),
+                    administers: administers.is_some(),
                     voice: self.site.files.contains_key("voice.js"),
                     signatures: self.signatures.as_ref(),
                     light: self.light,
@@ -206,7 +230,8 @@ impl Gateway {
                     s.token.as_str(),
                     &origin,
                     self.signatures.as_ref().map(|all| all.of(&s.email)),
-                    self.assistant.is_some(),
+                    // (Until there is one, whoever sets it up gets to its settings.)
+                    self.assistant().is_some() || self.settings.as_ref().is_some_and(|all| all.is_administrator(&s.email)),
                 ),
             ),
             _ => Response::page(200, pages::sign_in(self.french(r), "", None, self.light)),

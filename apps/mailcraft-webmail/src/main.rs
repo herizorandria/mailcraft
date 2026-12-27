@@ -6,7 +6,8 @@
 //!
 //! - It listens on loopback only, behind the web server that ends TLS, and speaks to the mail
 //!   server on loopback only.
-//! - It keeps nothing on disk but the signatures people set ([`signatures`]). Who is signed in, their password among it, is in memory
+//! - It keeps nothing on disk but the signatures people set ([`signatures`]) and the settings of the
+//!   assistant ([`assistant_settings`]). Who is signed in, their password among it, is in memory
 //!   ([`sessions`]), overwritten when they sign out, when the time is up and when it stops.
 //! - It logs each sign-in, whose and from where, and no password and nothing of a message.
 //!
@@ -25,6 +26,7 @@
 mod api;
 mod ask;
 mod ask_pages;
+mod assistant_settings;
 mod gateway;
 mod imap;
 mod mail;
@@ -62,13 +64,16 @@ pub struct Config {
     pub smtp: u16,
     /// The settings of the assistant; without them there is none.
     pub assistant: Option<PathBuf>,
+    /// Or the folder where an administrator's page keeps them, and the file of who that is.
+    pub assistant_settings: Option<PathBuf>,
+    pub administrators: Option<PathBuf>,
     /// The folder of the signatures; without it a message goes as it was written.
     pub signatures: Option<PathBuf>,
     /// The signatures of whole domains, or of one person, set by whoever runs the server.
     pub company_signatures: Option<PathBuf>,
 }
 
-const USAGE: &str = "usage: mailcraft-webmail (--site <folder of the browser app> | --light [--site <folder of the microphone>]) [--listen 127.0.0.1:8025 | unix:<socket>] [--imap 143] [--smtp 587] [--assistant <settings.json>] [--signatures <folder> [--company-signatures <folder>]]";
+const USAGE: &str = "usage: mailcraft-webmail (--site <folder of the browser app> | --light [--site <folder of the microphone>]) [--listen 127.0.0.1:8025 | unix:<socket>] [--imap 143] [--smtp 587] [--assistant <settings.json> | --assistant-settings <folder> --administrators <file>] [--signatures <folder> [--company-signatures <folder>]]";
 
 impl Config {
     fn read(args: impl Iterator<Item = String>) -> Result<Config, String> {
@@ -79,6 +84,8 @@ impl Config {
             imap: 143,
             smtp: 587,
             assistant: None,
+            assistant_settings: None,
+            administrators: None,
             signatures: None,
             company_signatures: None,
         };
@@ -102,6 +109,8 @@ impl Config {
                 "--imap" => c.imap = port()?,
                 "--smtp" => c.smtp = port()?,
                 "--assistant" => c.assistant = Some(PathBuf::from(&value)),
+                "--assistant-settings" => c.assistant_settings = Some(PathBuf::from(&value)),
+                "--administrators" => c.administrators = Some(PathBuf::from(&value)),
                 "--company-signatures" => c.company_signatures = Some(PathBuf::from(&value)),
                 "--signatures" => c.signatures = Some(PathBuf::from(&value)),
                 _ => return Err(format!("no option {name}")),
@@ -109,6 +118,9 @@ impl Config {
         }
         if c.site.is_none() && !c.light {
             return Err("--site or --light is needed".into());
+        }
+        if c.assistant_settings.is_some() != c.administrators.is_some() || (c.assistant.is_some() && c.assistant_settings.is_some()) {
+            return Err("--assistant-settings and --administrators go together, without --assistant".into());
         }
         // Passwords and mail come this way unencrypted: from this machine alone.
         if matches!(&c.listen, Listen::Port(at) if !at.ip().is_loopback()) {
@@ -132,7 +144,12 @@ fn main() -> ExitCode {
         let mut gateway = gateway::Gateway::new(config.imap, config.smtp, site);
         gateway.light = config.light;
         if let Some(file) = &config.assistant {
-            gateway.assistant = Some(ask::Assistant::load(file)?);
+            gateway.set_assistant(Some(ask::Assistant::load(file)?));
+        }
+        if let (Some(folder), Some(who)) = (&config.assistant_settings, &config.administrators) {
+            let settings = assistant_settings::Settings::new(folder, who)?;
+            gateway.set_assistant(settings.load());
+            gateway.settings = Some(settings);
         }
         if let Some(folder) = &config.signatures {
             gateway.signatures = Some(signatures::Signatures::new(folder, config.company_signatures.as_deref())?);
