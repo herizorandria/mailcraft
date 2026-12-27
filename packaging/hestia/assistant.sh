@@ -47,6 +47,7 @@ doit lire pour y répondre, lui seront envoyés. Chacun doit l'accepter avant de
   1  Groq           clé : https://console.groq.com/keys
   2  Google Gemini  clé : https://aistudio.google.com/apikey
   3  OpenAI         clé : https://platform.openai.com/api-keys
+  4  Autre          l'URL d'un serveur compatible OpenAI (OpenRouter, Mistral, Ollama…)
 F
 read -rp "Votre choix [1] : " choice
 # The same as the desktop app's (crates/assistant/src/config.rs; a test keeps them so).
@@ -54,11 +55,23 @@ case "${choice:-1}" in
   1) base=https://api.groq.com/openai/v1 model=openai/gpt-oss-120b voice=whisper-large-v3-turbo ;;
   2) base=https://generativelanguage.googleapis.com/v1beta/openai model=gemini-3.8-flash voice="" ;;
   3) base=https://api.openai.com/v1 model=gpt-5.6-luna voice=gpt-transcribe ;;
-  *) stop "répondez 1, 2 ou 3." ;;
+  4)
+    read -rp "L'URL, jusqu'à /v1 (https://…/v1) : " base
+    base="${base%/}"
+    base="${base%/chat/completions}"
+    # The key and the mail go there: over TLS, or to this machine.
+    [[ $base =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$ || $base =~ ^http://(127\.0\.0\.1|localhost)(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$ ]] ||
+      stop "il faut une adresse en https:// (ou http://127.0.0.1 pour un modèle sur ce serveur)."
+    read -rp "Le nom du modèle : " model
+    read -rp "Le modèle qui écrit ce qu'on dicte (vide : celui du dessus) : " voice
+    [[ $model =~ ^[A-Za-z0-9._:/@+-]{1,120}$ && $voice =~ ^[A-Za-z0-9._:/@+-]{0,120}$ ]] || stop "ce n'est pas un nom de modèle."
+    ;;
+  *) stop "répondez 1, 2, 3 ou 4." ;;
 esac
 read -rsp "La clé (elle ne s'affiche pas) : " key
 echo
-[[ $key =~ ^[[:graph:]]{8,500}$ ]] || stop "ce n'est pas une clé."
+# (A model on this machine seldom wants one.)
+[[ $key =~ ^[[:graph:]]{8,500}$ || ( -z $key && $base == http://* ) ]] || stop "ce n'est pas une clé."
 
 install -d -m 755 "$CONF" "$DROP"
 printf '{"base":"%s","model":"%s","voiceModel":"%s"}\n' "$base" "$model" "$voice" >"$CONF/assistant.json"
@@ -83,6 +96,6 @@ if ! restart; then
 fi
 cat <<F
 
-L'assistant est prêt : touchez « ✨ Demander à l'IA » (sur téléphone, ou partout avec la version légère).
+L'assistant est prêt : touchez « Assistant » (sur téléphone, ou partout avec la version légère).
 Chaque adresse a 150 demandes par jour au plus. Pour l'arrêter : $0 off
 F

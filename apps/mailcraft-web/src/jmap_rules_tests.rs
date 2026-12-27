@@ -102,6 +102,15 @@ fn a_host_says_whom_it_signed_in() {
     for way in ["https://evil.example/", "//evil.example", "javascript:x", "../x", ""] {
         assert_eq!(host_told(&text.replace("\"sign-out\"", &format!("\"{way}\""))).unwrap().sign_out, None, "{way}");
     }
+    assert_eq!(told.assistant, None);
+    for (page, given) in [("m/ask", Some("m/ask")), ("/m/ask", None), ("https://evil.example/m/ask", None)] {
+        let text = text.replace("\"signOut\"", &format!("\"assistant\": \"{page}\", \"signOut\""));
+        assert_eq!(host_told(&text).unwrap().assistant.as_deref(), given, "{page}");
+    }
+    assert_eq!(assistant_address("m/ask", "e00000000000000000000-1-2"), "m/ask?about=e00000000000000000000-1-2");
+    for none in ["", "x&said=y", "é", "a/b"] {
+        assert_eq!(assistant_address("m/ask", none), "m/ask?about=", "{none}");
+    }
     for bad in ["", "[]", "{}", &text.replace("ada@example.org", " "), &text.replace("\"t\"", "1")] {
         assert_eq!(host_told(bad), None, "{bad}");
     }

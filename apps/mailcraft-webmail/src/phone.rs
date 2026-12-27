@@ -14,7 +14,7 @@ use crate::ask::Assistant;
 use crate::gateway::{Request, Response, form};
 use crate::imap::{Trouble, folder_id};
 use crate::pages::escape;
-use crate::phone_pages::{STYLE, body, encode, page, picture, plain};
+use crate::phone_pages::{STYLE, body, cmd, encode, icon, page, picture, plain};
 use crate::sessions::{Session, lock};
 use crate::signatures::{Signature, Signatures, html_of};
 use crate::{mail, send};
@@ -41,7 +41,7 @@ pub fn open_file(path: &str) -> Option<Response> {
         "/m/app.webmanifest" => {
             let icon = |n: u16| json!({"src": format!("/m/icon-{n}.png"), "sizes": format!("{n}x{n}"), "type": "image/png"});
             let about = json!({"id": "/m/", "name": "MailCraft", "short_name": "MailCraft", "start_url": "/m/", "scope": "/", "display": "standalone",
-                "background_color": "#ffffff", "theme_color": "#1f5fc4", "icons": [icon(128), icon(256), icon(512)]});
+                "background_color": "#ffffff", "theme_color": "#f2f4f7", "icons": [icon(128), icon(256), icon(512)]});
             kept("application/manifest+json", about.to_string().as_bytes())
         }
         _ => None,
@@ -382,6 +382,28 @@ impl Phone<'_> {
         if !said.is_empty() {
             main.push_str(&format!("<p class=\"said\" role=\"status\">{said}</p>"));
         }
+        let to = |page: usize, unread: bool, more: &str| {
+            let q = if words.is_empty() { String::new() } else { format!("&q={}", encode(&words)) };
+            escape(&format!("/m/f/{id}?p={page}{q}{}{more}", if unread { "&u=1" } else { "" }))
+        };
+        let picking = !pick.is_empty() && !rows.is_empty();
+        if picking {
+            main.push_str(&format!(
+                "<form method=\"post\" action=\"/m/f/{id}/do\"><input type=\"hidden\" name=\"p\" value=\"{n}\"><input type=\"hidden\" name=\"q\" value=\"{}\"><input type=\"hidden\" name=\"u\" value=\"{}\">",
+                escape(&words),
+                u8::from(unread)
+            ));
+            main.push_str(&self.what_to_do(&here, &places));
+        } else {
+            main.push_str(&format!("<nav class=\"ribbon\"><a href=\"/m/new\">{}</a>", cmd("new", self.say("Nouveau message", "New message"))));
+            if self.helped {
+                main.push_str(&format!("<a href=\"/m/ask?about=\">{}</a>", cmd("assistant", "Assistant")));
+            }
+            if !rows.is_empty() {
+                main.push_str(&format!("<a href=\"{}\">{}</a>", to(n, unread, "&pick=1"), cmd("select", self.say("Sélectionner", "Select"))));
+            }
+            main.push_str("</nav>");
+        }
         if !words.is_empty() || asked("find") == "1" {
             main.push_str(&format!(
                 "<form class=\"find\" action=\"/m/f/{id}\"><input type=\"search\" name=\"q\" value=\"{}\" aria-label=\"{find}\" placeholder=\"{find}\"{}><button class=\"go\">{}</button></form>",
@@ -391,43 +413,19 @@ impl Phone<'_> {
                 find = self.say("Chercher dans ce dossier", "Search this folder"),
             ));
         }
-        let to = |page: usize, unread: bool, more: &str| {
-            let q = if words.is_empty() { String::new() } else { format!("&q={}", encode(&words)) };
-            escape(&format!("/m/f/{id}?p={page}{q}{}{more}", if unread { "&u=1" } else { "" }))
-        };
-        let picking = !pick.is_empty() && !rows.is_empty();
-        main.push_str("<nav class=\"chips\">");
+        main.push_str("<section class=\"sheet\">");
+        let tab = |to: String, on: bool, text: &str| format!("<a href=\"{to}\"{}>{text}</a>", if on { " aria-current=\"true\"" } else { "" });
         if picking {
             main.push_str(&format!(
-                "<a href=\"{}\">{}</a><a href=\"{}\">{}</a>",
-                to(n, unread, "&pick=all"),
-                self.say("Tout cocher", "Select all"),
-                to(n, unread, ""),
-                self.say("Annuler", "Cancel")
+                "<nav class=\"tabs\">{}{}</nav>",
+                tab(to(n, unread, "&pick=all"), false, self.say("Tout cocher", "Select all")),
+                tab(to(n, unread, ""), false, self.say("Annuler", "Cancel"))
             ));
-        } else {
-            let here = |on: bool| if on { " aria-current=\"true\"" } else { "" };
-            if !outgoing {
-                main.push_str(&format!(
-                    "<a href=\"{}\"{}>{}</a><a href=\"{}\"{}>{}</a>",
-                    to(0, false, ""),
-                    here(!unread),
-                    self.say("Tous", "All"),
-                    to(0, true, ""),
-                    here(unread),
-                    self.say("Non lus", "Unread")
-                ));
-            }
-            if !rows.is_empty() {
-                main.push_str(&format!("<a href=\"{}\">☑ {}</a>", to(n, unread, "&pick=1"), self.say("Sélectionner", "Select")));
-            }
-        }
-        main.push_str("</nav>");
-        if picking {
+        } else if !outgoing {
             main.push_str(&format!(
-                "<form method=\"post\" action=\"/m/f/{id}/do\"><input type=\"hidden\" name=\"p\" value=\"{n}\"><input type=\"hidden\" name=\"q\" value=\"{}\"><input type=\"hidden\" name=\"u\" value=\"{}\">",
-                escape(&words),
-                u8::from(unread)
+                "<nav class=\"tabs\">{}{}</nav>",
+                tab(to(0, false, ""), !unread, self.say("Tout", "All")),
+                tab(to(0, true, ""), unread, self.say("Non lu", "Unread"))
             ));
         }
         main.push_str("<ul>");
@@ -442,20 +440,21 @@ impl Phone<'_> {
                 (format!("<a href=\"/m/e/{}\">", row.id), "</a>")
             };
             main.push_str(&format!(
-                "<li{class}>{open}<div class=\"top\"><{tag}>{}</{tag}>{}{}<time>{}</time></div><div class=\"s\">{}</div><div class=\"p\">{}</div>{close}</li>",
+                "<li{class}>{open}<div class=\"top\"><{tag}>{}</{tag}>{}{}</div><div class=\"line\"><div class=\"s\">{}</div><time>{}</time></div><div class=\"p\">{}</div>{close}</li>",
                 escape(&who),
-                if row.flagged { "<i class=\"star\">★</i>" } else { "" },
-                if row.files { "<i class=\"n\">📎</i>" } else { "" },
-                self.when(row.at, false),
+                if row.flagged { icon("flag").replace("\"i\"", "\"i s\"") } else { String::new() },
+                if row.files { icon("attach").replace("\"i\"", "\"i s\"") } else { String::new() },
                 escape(subject),
+                self.when(row.at, false),
                 escape(&row.preview.chars().take(120).collect::<String>()),
             ));
         }
         main.push_str("</ul>");
         if picking {
-            main.push_str(&self.what_to_do(&here, &places));
+            main.push_str("</section></form>");
             let title = self.say("Sélectionner", "Select");
-            let bar = format!("<a href=\"{}\" aria-label=\"{}\">✕</a><h1>{title}</h1>", to(n, unread, ""), self.say("Annuler", "Cancel"));
+            let bar =
+                format!("<a href=\"{}\" aria-label=\"{}\">{}</a><h1>{title}</h1>", to(n, unread, ""), self.say("Annuler", "Cancel"), icon("close"));
             return Ok(shown(200, page(self.french, title, &bar, &main)));
         }
         if rows.is_empty() {
@@ -470,27 +469,24 @@ impl Phone<'_> {
                 }
             ));
         }
-        let back = if n > 0 {
-            format!("<a href=\"{}\">← {}</a>", to(n - 1, unread, ""), self.say("Plus récents", "Newer"))
-        } else {
-            "<span></span>".into()
-        };
+        let back =
+            if n > 0 { format!("<a href=\"{}\">{}</a>", to(n - 1, unread, ""), self.say("Plus récents", "Newer")) } else { "<span></span>".into() };
         let on = if (n + 1) * A_PAGE < total {
-            format!("<a href=\"{}\">{} →</a>", to(n + 1, unread, ""), self.say("Plus anciens", "Older"))
+            format!("<a href=\"{}\">{}</a>", to(n + 1, unread, ""), self.say("Plus anciens", "Older"))
         } else {
             String::new()
         };
-        main.push_str(&format!("<nav class=\"pages\">{back}{on}</nav><a class=\"write\" href=\"/m/new\">✎ {}</a>", self.say("Écrire", "Write")));
-        if self.helped {
-            main.push_str(&format!("<a class=\"write ai\" href=\"/m/ask?about=\">✨ {}</a>", self.say("Demander à l'IA", "Ask the AI")));
-        }
+        main.push_str(&format!("</section><nav class=\"pages\">{back}{on}</nav>"));
         let count = if here.unread > 0 { format!(" ({})", here.unread) } else { String::new() };
         let bar = format!(
-            "<a href=\"/m/folders\" aria-label=\"{}\">☰</a><h1>{}{count}</h1><a href=\"/m/f/{id}?find=1\" aria-label=\"{}\">🔍</a><a href=\"/m/f/{id}\" aria-label=\"{}\">↻</a>",
+            "<a class=\"menu\" href=\"/m/folders\" aria-label=\"{}\">{}</a><h1>{}{count}</h1><a href=\"/m/f/{id}?find=1\" aria-label=\"{}\">{}</a><a href=\"/m/f/{id}\" aria-label=\"{}\">{}</a>",
             self.say("Dossiers", "Folders"),
+            icon("menu"),
             escape(&here.name),
             self.say("Chercher", "Search"),
+            icon("search"),
             self.say("Actualiser", "Refresh"),
+            icon("sync"),
         );
         Ok(shown(200, page(self.french, &format!("{}{count}", here.name), &bar, &main)))
     }
@@ -516,23 +512,35 @@ impl Phone<'_> {
         format!("{n} {text}.")
     }
 
-    /// The buttons under a list with ticks, which end its form.
+    /// The ribbon over a list with ticks, in its form.
     fn what_to_do(&self, here: &Place, places: &[Place]) -> String {
-        let button = |what: &str, text: &str| format!("<button name=\"what\" value=\"{what}\">{text}</button>");
-        let mut out = String::from("<div class=\"bulk\"><div>");
+        let button = |what: &str, text: &str| format!("<button name=\"what\" value=\"{what}\">{}</button>", cmd(what, text));
+        let mut out = String::from("<div class=\"ribbon fix\">");
         if here.role != "archive" && places.iter().any(|p| p.role == "archive") {
             out.push_str(&button("archive", self.say("Archiver", "Archive")));
         }
         out.push_str(&button("trash", self.say("Supprimer", "Delete")));
+        out.push_str("<hr>");
         out.push_str(&button("read", self.say("Lu", "Read")));
         out.push_str(&button("unread", self.say("Non lu", "Unread")));
-        out.push_str(&button("flag", self.say("☆ Suivre", "☆ Flag")));
+        out.push_str(&button("flag", self.say("Suivre", "Flag")));
+        out.push_str("<hr>");
+        out.push_str(&self.move_to(&here.id, places, false));
+        out.push_str("</div>");
+        out
+    }
+
+    /// Where to move to, and the button that does.
+    fn move_to(&self, from: &str, places: &[Place], needed: bool) -> String {
         let to = self.say("Déplacer vers", "Move to");
-        out.push_str(&format!("</div><div><select name=\"to\" aria-label=\"{to}\"><option value=\"\">{to}…</option>"));
-        for f in places.iter().filter(|f| f.id != here.id && f.role != "drafts") {
+        let mut out = format!(
+            "<div class=\"move\"><select name=\"to\" aria-label=\"{to}\"{}><option value=\"\">{to}…</option>",
+            if needed { " required" } else { "" }
+        );
+        for f in places.iter().filter(|f| f.id != from && f.role != "drafts") {
             out.push_str(&format!("<option value=\"{}\">{}</option>", f.id, escape(&f.name)));
         }
-        out.push_str(&format!("</select>{}</div></div></form>", button("move", self.say("Déplacer", "Move"))));
+        out.push_str(&format!("</select><button name=\"what\" value=\"move\">{}</button></div>", cmd("move", self.say("Déplacer", "Move"))));
         out
     }
 
@@ -601,11 +609,11 @@ impl Phone<'_> {
         let kept = form.iter().filter(|(k, _)| matches!(k.as_str(), "p" | "q" | "u")).map(|(k, v)| hidden(k, v));
         let fields: String = kept.chain(ids.iter().map(|m| hidden("id", m))).collect();
         let main = format!(
-            "<div class=\"pad\"><p>{question}</p></div><form class=\"act\" method=\"post\" action=\"/m/f/{id}/do\">{fields}<button class=\"no\" name=\"what\" value=\"gone\">{title}</button><a class=\"soft\" href=\"{}\">{}</a></form>",
+            "<section class=\"sheet\"><p class=\"pad\">{question}</p><form class=\"act\" method=\"post\" action=\"/m/f/{id}/do\">{fields}<button class=\"no\" name=\"what\" value=\"gone\">{title}</button><a href=\"{}\">{}</a></form></section>",
             escape(list),
             self.say("Annuler", "Cancel")
         );
-        let bar = format!("<a href=\"{}\" aria-label=\"{}\">←</a><h1>{title}</h1>", escape(list), self.say("Retour", "Back"));
+        let bar = format!("<a href=\"{}\" aria-label=\"{}\">{}</a><h1>{title}</h1>", escape(list), self.say("Retour", "Back"), icon("back"));
         shown(200, page(self.french, title, &bar, &main))
     }
 
@@ -651,7 +659,7 @@ impl Phone<'_> {
     }
 
     fn folders_page(&mut self) -> Made {
-        let mut main = String::from("<ul>");
+        let mut main = String::from("<section class=\"sheet\"><ul>");
         for f in self.places()? {
             let count = if f.unread > 0 { format!("<b class=\"n\">{}</b>", f.unread) } else { String::new() };
             let indent = if f.under { "&emsp;" } else { "" };
@@ -662,7 +670,7 @@ impl Phone<'_> {
             ));
         }
         main.push_str(&format!(
-            "</ul><p class=\"pad\">{}</p>{}{}<p class=\"pad\"><a href=\"/sign-out\">{}</a></p>",
+            "</ul></section><p class=\"pad\">{}</p>{}{}<p class=\"pad\"><a href=\"/sign-out\">{}</a></p>",
             escape(&self.w.session.email),
             if self.signatures.is_some() { "<p class=\"pad\"><a href=\"/m/signature\">Signature</a></p>" } else { "" },
             if self.light {
@@ -675,7 +683,12 @@ impl Phone<'_> {
         let title = self.say("Dossiers", "Folders");
         Ok(shown(
             200,
-            page(self.french, title, &format!("<a href=\"/m/\" aria-label=\"{}\">←</a><h1>{title}</h1>", self.say("Retour", "Back")), &main),
+            page(
+                self.french,
+                title,
+                &format!("<a href=\"/m/\" aria-label=\"{}\">{}</a><h1>{title}</h1>", self.say("Retour", "Back"), icon("back")),
+                &main,
+            ),
         ))
     }
 
@@ -702,6 +715,38 @@ impl Phone<'_> {
         let full = |a: &Address| if a.name.is_empty() { a.email.clone() } else { format!("{} <{}>", a.name, a.email) };
         let everyone = |l: &[Address]| escape(&l.iter().take(100).map(full).collect::<Vec<_>>().join(", "));
         let mut main = self.side(&places, &folder);
+        let role = places.iter().find(|p| p.id == folder).map(|p| p.role.clone()).unwrap_or_default();
+        let several = m.to.len() + m.cc.len() > 1;
+        let link = |path: &str, icon: &str, text: &str| format!("<a href=\"/m/e/{id}/{path}\">{}</a>", cmd(icon, text));
+        main.push_str("<div class=\"ribbon\">");
+        if role == "drafts" {
+            main.push_str(&link("edit", "edit", self.say("Continuer", "Go on writing")));
+        } else {
+            main.push_str(&link("reply", "reply", self.say("Répondre", "Reply")));
+            if several {
+                main.push_str(&link("all", "replyAll", self.say("À tous", "Reply all")));
+            }
+        }
+        main.push_str(&link("forward", "forward", self.say("Transférer", "Forward")));
+        if self.helped {
+            main.push_str(&format!("<a href=\"/m/ask?about={id}\">{}</a>", cmd("assistant", "Assistant")));
+        }
+        main.push_str(&format!("<hr><form method=\"post\" action=\"/m/e/{id}/do\">"));
+        let button = |what: &str, text: &str| format!("<button name=\"what\" value=\"{what}\">{}</button>", cmd(what, text));
+        if role != "archive" && places.iter().any(|p| p.role == "archive") {
+            main.push_str(&button("archive", self.say("Archiver", "Archive")));
+        }
+        main.push_str(&button(
+            "trash",
+            if role == "trash" { self.say("Supprimer définitivement", "Delete for good") } else { self.say("Supprimer", "Delete") },
+        ));
+        main.push_str(&if row.flagged { button("unflag", self.say("Ne plus suivre", "Unflag")) } else { button("flag", self.say("Suivre", "Flag")) });
+        main.push_str(&button("unread", self.say("Non lu", "Unread")));
+        // (A form of its own: a folder must be chosen for this one alone.)
+        main.push_str(&format!(
+            "</form><hr><form method=\"post\" action=\"/m/e/{id}/do\">{}</form></div><section class=\"sheet\">",
+            self.move_to(&folder, &places, true)
+        ));
         main.push_str(&format!(
             "<div class=\"who\"><h2>{}</h2><strong>{}</strong><div>{} {}</div>",
             escape(&subject),
@@ -717,52 +762,13 @@ impl Phone<'_> {
         }
         main.push_str(&format!("<div>{}</div></div>", self.when(row.at, true)));
 
-        let role = places.iter().find(|p| p.id == folder).map(|p| p.role.clone()).unwrap_or_default();
-        let several = m.to.len() + m.cc.len() > 1;
-        let (path, first) =
-            if role == "drafts" { ("edit", self.say("✎ Continuer", "✎ Go on writing")) } else { ("reply", self.say("Répondre", "Reply")) };
-        main.push_str(&format!("<div class=\"act\"><a href=\"/m/e/{id}/{path}\">{first}</a>"));
-        if several && role != "drafts" {
-            main.push_str(&format!("<a href=\"/m/e/{id}/all\">{}</a>", self.say("À tous", "Reply all")));
-        }
-        main.push_str(&format!("<a href=\"/m/e/{id}/forward\">{}</a></div>", self.say("Transférer", "Forward")));
-        if self.helped {
-            let end = main.trim_end_matches("</div>").len();
-            main.truncate(end);
-            main.push_str(&format!("<a class=\"soft\" href=\"/m/ask?about={id}\">✨ {}</a></div>", self.say("IA", "AI")));
-        }
-
-        main.push_str(&format!("<form class=\"act\" method=\"post\" action=\"/m/e/{id}/do\">"));
-        let button = |what: &str, text: &str| format!("<button name=\"what\" value=\"{what}\">{text}</button>");
-        if role != "archive" && places.iter().any(|p| p.role == "archive") {
-            main.push_str(&button("archive", self.say("Archiver", "Archive")));
-        }
-        main.push_str(&button(
-            "trash",
-            if role == "trash" { self.say("Supprimer définitivement", "Delete for good") } else { self.say("Supprimer", "Delete") },
-        ));
-        main.push_str(&if row.flagged {
-            button("unflag", self.say("★ Retirer", "★ Unflag"))
-        } else {
-            button("flag", self.say("☆ Suivre", "☆ Flag"))
-        });
-        main.push_str(&button("unread", self.say("Non lu", "Unread")));
-        // (A form of its own: a folder must be chosen for this one alone.)
-        main.push_str(&format!(
-            "</form><form class=\"act\" method=\"post\" action=\"/m/e/{id}/do\"><select name=\"to\" required aria-label=\"{to}\"><option value=\"\">{to}…</option>",
-            to = self.say("Déplacer vers", "Move to")
-        ));
-        for f in places.iter().filter(|f| f.id != folder && f.role != "drafts") {
-            main.push_str(&format!("<option value=\"{}\">{}</option>", f.id, escape(&f.name)));
-        }
-        main.push_str(&format!("</select>{}</form>", button("move", self.say("Déplacer", "Move"))));
-
         let files: Vec<(usize, &Attachment)> = m.attachments.iter().enumerate().filter(|(_, a)| !(a.inline && picture(a).is_some())).collect();
         if !files.is_empty() {
-            main.push_str("<div class=\"files pad\">");
+            main.push_str("<div class=\"files\">");
             for (n, a) in files {
                 main.push_str(&format!(
-                    "<a href=\"/m/e/{id}/file/{n}\">📎 {} <span class=\"n\">{} Ko</span></a>",
+                    "<a href=\"/m/e/{id}/file/{n}\">{}{} <span class=\"n\">{} Ko</span></a>",
+                    icon("attach"),
                     escape(&file_name(&a.name)),
                     a.data.len().div_ceil(1024)
                 ));
@@ -773,8 +779,9 @@ impl Phone<'_> {
             Some(html) => mailcraft_html::parse(html),
             None => plain(&m.body.text),
         };
-        main.push_str(&format!("<article class=\"text\">{}</article>", body(id, &blocks, &m.attachments)));
-        let bar = format!("<a href=\"/m/f/{folder}\" aria-label=\"{}\">←</a><h1>{}</h1>", self.say("Retour", "Back"), escape(&subject));
+        main.push_str(&format!("<article class=\"text\">{}</article></section>", body(id, &blocks, &m.attachments)));
+        let bar =
+            format!("<a href=\"/m/f/{folder}\" aria-label=\"{}\">{}</a><h1>{}</h1>", self.say("Retour", "Back"), icon("back"), escape(&subject));
         Ok(shown(200, page(self.french, &subject, &bar, &main)))
     }
 
@@ -884,7 +891,7 @@ impl Phone<'_> {
         // (Where the words go is where the writing begins: with an answer, the text.)
         let (first, text) = if m.to.is_empty() { (" autofocus", "") } else { ("", " autofocus") };
         main.push_str(&format!(
-            "<form class=\"pad\" method=\"post\" action=\"/m/send\" enctype=\"multipart/form-data\"><input type=\"hidden\" name=\"about\" value=\"{}\"><input type=\"hidden\" name=\"how\" value=\"{}\">\
+            "<section class=\"sheet\"><form class=\"pad\" method=\"post\" action=\"/m/send\" enctype=\"multipart/form-data\"><input type=\"hidden\" name=\"about\" value=\"{}\"><input type=\"hidden\" name=\"how\" value=\"{}\">\
              <label>{}<input name=\"to\" value=\"{}\" autocapitalize=\"none\" autocomplete=\"email\" inputmode=\"email\" required{first}></label>\
              <label>Cc<input name=\"cc\" value=\"{}\" autocapitalize=\"none\" inputmode=\"email\"></label>\
              <label>{}<input name=\"bcc\" value=\"{}\" autocapitalize=\"none\" inputmode=\"email\"></label>\
@@ -903,7 +910,7 @@ impl Phone<'_> {
             escape(&m.body.text),
         ));
         if !files.is_empty() {
-            main.push_str(&format!("<p>📎 {}</p>", escape(&files.join(", "))));
+            main.push_str(&format!("<div class=\"files\"><a>{}{}</a></div>", icon("attach"), escape(&files.join(", "))));
         }
         if let Some(s) = self.signature() {
             // (Its first line says which it is.)
@@ -916,9 +923,9 @@ impl Phone<'_> {
             ));
         }
         main.push_str(&format!(
-            "<label>{}<input type=\"file\" name=\"file\" multiple></label><div class=\"askrow\"><button class=\"go\">{}</button><button name=\"save\" value=\"1\" formnovalidate>{}</button></div></form>",
+            "<label>{}<input type=\"file\" name=\"file\" multiple></label><div class=\"askrow\"><button class=\"go\">{}</button><button name=\"save\" value=\"1\" formnovalidate>{}</button></div></form></section>",
             self.say("Pièces jointes", "Attachments"),
-            self.say("Envoyer", "Send"),
+            cmd("send", self.say("Envoyer", "Send")),
             self.say("Garder en brouillon", "Save as draft"),
         ));
         let title = match how {
@@ -928,7 +935,7 @@ impl Phone<'_> {
             _ => self.say("Répondre", "Reply"),
         };
         let back = if about.is_empty() { "/m/".to_string() } else { format!("/m/e/{}", escape(about)) };
-        let bar = format!("<a href=\"{back}\" aria-label=\"{}\">✕</a><h1>{title}</h1>", self.say("Annuler", "Cancel"));
+        let bar = format!("<a href=\"{back}\" aria-label=\"{}\">{}</a><h1>{title}</h1>", self.say("Annuler", "Cancel"), icon("close"));
         shown(200, page(self.french, title, &bar, &main))
     }
 

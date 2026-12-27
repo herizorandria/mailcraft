@@ -6,7 +6,7 @@
 use crate::gateway::{Request, Response};
 use crate::pages::escape;
 use crate::phone::{parts, shown};
-use crate::phone_pages::page;
+use crate::phone_pages::{icon, page};
 use crate::signatures::{No, Signatures, text_of};
 
 /// (The preview is a page in the page, below.)
@@ -111,8 +111,8 @@ fn sheet(all: &Signatures, email: &str, french: bool, kept: bool, no: Option<(No
         main.push_str(&format!("<button class=\"go\" name=\"what\" value=\"keep\">{}</button></div></form>", say("Enregistrer", "Save")));
     }
     let title = "Signature";
-    let bar = format!("<a href=\"/m/folders\" aria-label=\"{}\">←</a><h1>{title}</h1>", say("Retour", "Back"));
-    let mut out = shown(if no.is_some() { 422 } else { 200 }, page(french, title, &bar, &main));
+    let bar = format!("<a href=\"/m/folders\" aria-label=\"{}\">{}</a><h1>{title}</h1>", say("Retour", "Back"), icon("back"));
+    let mut out = shown(if no.is_some() { 422 } else { 200 }, page(french, title, &bar, &format!("<section class=\"sheet\">{main}</section>")));
     out.fields.retain(|(k, _)| *k != "content-security-policy");
     out.with("content-security-policy", CSP)
 }

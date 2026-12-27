@@ -114,8 +114,9 @@ fn signing_out_takes_the_cookie_and_what_the_browser_kept() {
 fn what_somebody_typed_is_text_on_the_page() {
     let page = pages::sign_in(false, "\"><script>alert(1)</script>", Some(pages::No::Wrong), false);
     assert!(!page.contains("<script"));
-    let app = pages::app("<head></head>", "o'\"<b>@example.org", "tok", "https://h", None);
-    assert!(app.contains("<meta name=\"mailcraft-host\"") && !app.contains("<b>"));
+    let app = pages::app("<head></head>", "o'\"<b>@example.org", "tok", "https://h", None, false);
+    assert!(app.contains("<meta name=\"mailcraft-host\"") && !app.contains("<b>") && !app.contains("m/ask"));
+    assert!(pages::app("<head></head>", "a@example.org", "tok", "https://h", None, true).contains("m/ask"));
 }
 
 #[test]

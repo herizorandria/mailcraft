@@ -24,7 +24,8 @@ Outlook ou un téléphone.
 | Première ouverture | quelques dizaines de Ko | plusieurs Mo à télécharger |
 | Navigateur | tous les récents, sans WebGPU ni WebGL | WebGPU ou WebGL2 |
 | Mail dans le navigateur | rien n'y est gardé | gardé jusqu'à la déconnexion |
-| Brouillons sur le serveur, assistant IA | partout | sur téléphone |
+| Brouillons sur le serveur | partout | sur téléphone |
+| Assistant IA | partout | partout (sur ordinateur, dans un onglet) |
 | Agenda, contacts, tâches, règles | non | dans le navigateur seulement |
 
 Pour passer de l'une à l'autre, lancez `./install.sh` de l'autre archive : les mails, les signatures, la clé de
@@ -75,7 +76,7 @@ Ce tableau est celui de la version complète sur ordinateur ; les pages légère
 | Agenda, contacts, tâches | dans ce navigateur seulement, pas sur le serveur |
 | Filtres, réponse d'absence, changement de mot de passe | restent dans HestiaCP |
 | Signature, la vôtre ou celle de l'entreprise | oui, voir plus bas |
-| L'assistant (commandes par écrit ou à la voix) | sur téléphone et dans le programme de bureau, pas encore dans la version ordinateur du navigateur |
+| L'assistant (commandes par écrit ou à la voix) | oui, dans un onglet à part |
 
 Roundcube a des choses que MailCraft n'a pas encore (la création de dossiers, le carnet d'adresses
 sur le serveur). Gardez-le installé, et passez vos domaines un par un.
@@ -96,18 +97,18 @@ MailCraft s'ouvre alors comme une application, avec son icône. On y lit, cherch
 joint des photos et des fichiers, classe, archive et supprime. Les images qui viendraient d'ailleurs ne sont jamais chargées.
 
 - **Non lus** ne montre que les messages à lire.
-- **☑ Sélectionner** coche plusieurs messages (ou **Tout cocher**, pour la page), à archiver, supprimer,
+- **Sélectionner** coche plusieurs messages (ou **Tout cocher**, pour la page), à archiver, supprimer,
   marquer ou déplacer d'un coup. Dans la corbeille, une question s'affiche avant de supprimer définitivement.
 - **Garder en brouillon** enregistre le message dans le dossier Brouillons du serveur : on le reprend avec
-  **✎ Continuer**, ici, dans Roundcube ou dans Outlook. D'un brouillon mis en forme ailleurs, seul le texte
+  **Continuer**, ici, dans Roundcube ou dans Outlook. D'un brouillon mis en forme ailleurs, seul le texte
   est repris, et la page le dit.
 - **Cci** : les autres destinataires ne voient pas ces adresses ; la copie dans « Envoyés » les garde.
 
 Ce n'est pas une application des magasins : pas de notification à l'arrivée d'un mail, et il faut une
 connexion pour lire. L'heure affichée est celle du serveur. La version ordinateur reste accessible dans
-☰ *Dossiers*.
+*Dossiers*.
 
-## L'assistant IA sur téléphone
+## L'assistant IA
 
 Facultatif, et arrêté tant que vous ne l'allumez pas. En root, sur le serveur :
 
@@ -115,12 +116,13 @@ Facultatif, et arrêté tant que vous ne l'allumez pas. En root, sur le serveur 
 /opt/mailcraft-webmail/assistant.sh
 ```
 
-Le script demande le fournisseur (Groq, Google Gemini ou OpenAI) et votre clé, qui ne s'affiche pas.
+Le script demande le fournisseur (Groq, Google Gemini, OpenAI, ou **Autre** : l'URL et le modèle de tout
+serveur compatible OpenAI) et votre clé, qui ne s'affiche pas.
 Il faut systemd 247 ou plus récent (Debian 11, Ubuntu 22.04). `assistant.sh off` l'arrête et efface la clé.
 
-Sur le téléphone, le bouton **✨ Demander à l'IA** apparaît alors sur chaque liste, et **✨ IA** sur
-chaque message. On écrit sa demande, ou on touche **🎤 Parler** : « résume mes mails non lus »,
-« archive les newsletters », « réponds à Vola que c'est d'accord ». **🔊 Écouter** lit la réponse.
+Le bouton **Assistant** apparaît alors sur chaque liste et sur chaque message, et, dans la version complète,
+en haut à droite de la fenêtre : il ouvre l'assistant dans un onglet, à propos du message choisi. On écrit sa demande, ou on touche **Parler** : « résume mes mails non lus »,
+« archive les newsletters », « réponds à Vola que c'est d'accord ». **Écouter** lit la réponse.
 
 - Il lit et il propose. Classer, archiver ou mettre à la corbeille se fait quand on touche
   **Appliquer** ; un mail part quand on l'a relu et qu'on touche **Envoyer**.
@@ -135,7 +137,7 @@ chaque message. On écrit sa demande, ou on touche **🎤 Parler** : « résume 
 Une signature s'ajoute aux nouveaux messages et aux réponses, au-dessus du texte cité. La case
 **Avec ma signature** la retire d'un message.
 
-**La sienne.** Sur `https://webmail.votredomaine/m/signature` (sur téléphone : ☰ *Dossiers › Signature*) :
+**La sienne.** Sur `https://webmail.votredomaine/m/signature` (sur téléphone : *Dossiers › Signature*) :
 tapez quelques lignes, collez un code HTML, ou choisissez un fichier `.html`. Elle sert sur le téléphone
 et, au prochain chargement de la page, dans la version ordinateur, sous le nom « Webmail ».
 

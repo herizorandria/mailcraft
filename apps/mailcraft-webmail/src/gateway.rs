@@ -200,7 +200,14 @@ impl Gateway {
             (Some(_), _) if small => Response::to("/m/"),
             (Some(s), Some(origin)) => Response::page(
                 200,
-                pages::app(&self.site.index, &s.email, s.token.as_str(), &origin, self.signatures.as_ref().map(|all| all.of(&s.email))),
+                pages::app(
+                    &self.site.index,
+                    &s.email,
+                    s.token.as_str(),
+                    &origin,
+                    self.signatures.as_ref().map(|all| all.of(&s.email)),
+                    self.assistant.is_some(),
+                ),
             ),
             _ => Response::page(200, pages::sign_in(self.french(r), "", None, self.light)),
         }

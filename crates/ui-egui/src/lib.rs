@@ -502,6 +502,10 @@ pub struct Services {
     /// Desktop: the assistant's way to its provider and to the microphone. Absent in the browser
     /// and the tests: there is no assistant.
     pub assistant: Option<assistant::Host>,
+    /// Web: open the page the server that serves this one has for its own assistant, about the
+    /// message of this server id when there is one; `false` when the browser wouldn't. Its key is
+    /// the server's, and never comes here.
+    pub assistant_page: Option<Box<dyn Fn(&str) -> bool>>,
     /// Web: leave the server that signed the owner in and serves this page, which then clears what
     /// this browser kept of the mailbox. Absent everywhere else.
     pub sign_out: Option<Box<dyn Fn()>>,
@@ -3371,7 +3375,7 @@ impl MailApp {
             None if matches!(id, "ui.encryptMailbox" | "ui.decryptMailbox" | "ui.encryptionLeftovers" | "ui.showRecoveryKey") => {
                 mailbox_encryption::enabled(self)
             }
-            None if id == "ui.assistant" => self.services.assistant.is_some(),
+            None if id == "ui.assistant" => self.services.assistant.is_some() || self.services.assistant_page.is_some(),
             None if id == "ui.signOut" => self.services.sign_out.is_some(),
             None if id == "ui.webSignIn" => self.services.sign_in_again.is_some(),
             None if id == "ui.openDataFolder" => self.services.data_folder.is_some() && !self.data_removed,

@@ -11,7 +11,7 @@ use crate::gateway::{Request, Response, form};
 use crate::imap::Trouble;
 use crate::pages::escape;
 use crate::phone::{Has, No, Phone, addresses, shown};
-use crate::phone_pages::page;
+use crate::phone_pages::{cmd, icon, page};
 use crate::sessions::{Session, lock};
 
 /// Agreed: mail may go to the provider. For this browser, a year.
@@ -134,13 +134,15 @@ fn consent(provider: &str, french: bool) -> Response {
         )
     };
     let (yes, title, back) = if french { ("J'accepte", "Assistant", "Retour") } else { ("I agree", "Assistant", "Back") };
-    let main = format!("<div class=\"pad\">{text}<form method=\"post\" action=\"/m/ask/agree\"><button class=\"go\">{yes}</button></form></div>");
-    shown(200, page(french, title, &format!("<a href=\"/m/\" aria-label=\"{back}\">←</a><h1>{title}</h1>"), &main))
+    let main = format!(
+        "<section class=\"sheet\"><div class=\"pad\">{text}<form method=\"post\" action=\"/m/ask/agree\"><button class=\"go\">{yes}</button></form></div></section>"
+    );
+    shown(200, page(french, title, &format!("<a href=\"/m/\" aria-label=\"{back}\">{}</a><h1>{title}</h1>", icon("back")), &main))
 }
 
 fn sheet(talk: &Talk, french: bool, voice: bool) -> Response {
     let say = |fr: &'static str, en: &'static str| if french { fr } else { en };
-    let mut main = String::from("<div class=\"talk\" aria-live=\"polite\">");
+    let mut main = String::from("<section class=\"sheet\"><div class=\"talk\" aria-live=\"polite\">");
     let last = talk.lines.iter().rposition(|l| matches!(l, Line::Reply(_)));
     for (at, line) in talk.lines.iter().enumerate() {
         match line {
@@ -189,22 +191,23 @@ fn sheet(talk: &Talk, french: bool, voice: bool) -> Response {
         quick.iter().for_each(|q| main.push_str(&format!("<button name=\"said\" value=\"{0}\">{0}</button>", escape(q))));
         main.push_str("</form>");
     }
-    let (wait, speak) = (say("Je réfléchis…", "Thinking…"), say("🎤 Parler", "🎤 Speak"));
+    let (wait, speak) = (say("Je réfléchis…", "Thinking…"), say("Parler", "Speak"));
     main.push_str(&format!(
         "<p id=\"wait\" class=\"said\" role=\"status\" hidden>{wait}</p>\
          <p id=\"trouble\" class=\"said no\" role=\"alert\" hidden data-denied=\"{}\" data-lost=\"{}\"></p>\
          <form class=\"askbar\" method=\"post\" action=\"/m/ask\"><textarea name=\"said\" required maxlength=\"4000\" aria-label=\"{ask}\" placeholder=\"{ask}\"></textarea>\
-         <div class=\"askrow\"><button type=\"button\" id=\"mic\" hidden data-to=\"/m/ask/voice\" data-speak=\"{speak}\" data-stop=\"{}\"><span id=\"mic-label\">{speak}</span></button>\
+         <div class=\"askrow\"><button type=\"button\" id=\"mic\" hidden data-to=\"/m/ask/voice\" data-speak=\"{speak}\" data-stop=\"{}\">{}<span id=\"mic-label\">{speak}</span></button>\
          <button class=\"go\">{}</button></div></form>",
         say("Le micro n'est pas autorisé. Autorisez-le dans les réglages du navigateur, ou utilisez le micro du clavier.", "The microphone isn't allowed. Allow it in the browser's settings, or use the keyboard's."),
         say("L'enregistrement n'est pas parti. Vérifiez la connexion et réessayez.", "The recording wasn't sent. Check the connection and try again."),
-        say("⏹ Envoyer", "⏹ Send"),
-        say("Demander", "Ask"),
+        say("Envoyer", "Send"),
+        icon("mic"),
+        cmd("send", say("Demander", "Ask")),
         ask = say("Écrivez votre demande", "Write your request"),
     ));
     if !talk.lines.is_empty() {
         let listen = if last.is_some() {
-            format!("<button type=\"button\" id=\"listen\" hidden>🔊 {}</button>", say("Écouter", "Listen"))
+            format!("<button type=\"button\" id=\"listen\" hidden>{}</button>", cmd("speaker", say("Écouter", "Listen")))
         } else {
             String::new()
         };
@@ -213,11 +216,12 @@ fn sheet(talk: &Talk, french: bool, voice: bool) -> Response {
             say("Nouvelle conversation", "New conversation")
         ));
     }
+    main.push_str("</section>");
     if voice {
         main.push_str("<script type=\"module\" src=\"/m/ask/start.js\"></script>");
     }
     let back = if talk.about.is_empty() { "/m/".to_string() } else { format!("/m/e/{}", escape(&talk.about)) };
-    let bar = format!("<a href=\"{back}\" aria-label=\"{}\">←</a><h1>✨ Assistant</h1>", say("Retour", "Back"));
+    let bar = format!("<a href=\"{back}\" aria-label=\"{}\">{}</a><h1>Assistant</h1>", say("Retour", "Back"), icon("back"));
     let mut r = shown(200, page(french, "Assistant", &bar, &main));
     if voice {
         r.fields.retain(|(k, _)| *k != "content-security-policy");
@@ -248,7 +252,7 @@ fn card(n: usize, offer: &Offer, say: &dyn Fn(&'static str, &'static str) -> &'s
             }
             out.push_str("</ul>");
             match done {
-                Some(d) => out.push_str(&format!("✓ {} ({d})", say("Fait", "Done"))),
+                Some(d) => out.push_str(&format!("{} ({d})", say("Fait", "Done"))),
                 None => out.push_str(&format!(
                     "<form method=\"post\" action=\"/m/ask/do\"><button class=\"go\" name=\"n\" value=\"{n}\">{}</button></form>",
                     say("Appliquer", "Apply")
@@ -260,7 +264,7 @@ fn card(n: usize, offer: &Offer, say: &dyn Fn(&'static str, &'static str) -> &'s
         Offer::Write { to, subject, text, how, .. } => {
             let head = if how.is_empty() { format!("{} · {}", escape(to), escape(subject)) } else { say("Réponse", "Answer").to_string() };
             format!(
-                "<div class=\"card\"><b>✎ {head}</b><br>{}<br><a class=\"go\" href=\"/m/ask/write/{n}\">{}</a></div>",
+                "<div class=\"card\"><b>{head}</b><p>{}</p><a class=\"go\" href=\"/m/ask/write/{n}\">{}</a></div>",
                 escape(text),
                 say("Relire et envoyer", "Read and send")
             )

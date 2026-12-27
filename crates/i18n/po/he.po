@@ -21667,6 +21667,11 @@ msgid "The browser can't read files by path"
 msgstr "הדפדפן אינו יכול לקרוא קבצים לפי נתיב"
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "The browser didn't open the assistant. Allow this site to open windows, then try again."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/mailbox_encryption_none.rs
 #, fuzzy
 msgid "The browser keeps no mailbox file to encrypt"
