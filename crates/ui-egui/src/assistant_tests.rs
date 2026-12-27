@@ -193,3 +193,22 @@ fn an_answer_is_read_aloud_only_when_the_owner_wants_it_and_stops_with_the_next_
     app.execute("ui.assistant", json!({"prompt": "again"})).unwrap();
     assert_eq!(going.get(), 0);
 }
+
+#[test]
+fn a_page_of_the_servers_stands_in_for_the_panel_in_a_browser() {
+    let (mut app, _) = app(false);
+    app.services.assistant = None;
+    assert!(!app.enabled("ui.assistant") && app.execute("ui.assistant", json!({})).is_err());
+    let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = asked.clone();
+    app.services.assistant_page = Some(Box::new(move |about| {
+        seen.borrow_mut().push(about.to_string());
+        seen.borrow().len() < 2
+    }));
+    assert!(app.enabled("ui.assistant"));
+    app.execute("ui.assistant", json!({})).unwrap();
+    assert!(!app.assistant.open, "no panel of its own");
+    assert!(app.execute("ui.assistant", json!({})).is_err(), "the browser wouldn't");
+    assert!(app.execute("ui.assistant", json!({"prompt": "x"})).is_err());
+    assert_eq!(asked.borrow().len(), 2);
+}

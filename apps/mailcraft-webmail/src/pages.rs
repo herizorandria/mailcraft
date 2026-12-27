@@ -8,18 +8,18 @@ use crate::signatures::Signature;
 
 pub const STYLE: &str = "\
 :root{color-scheme:light dark}\
-body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;background:#f3f4f7;color:#1c2130}\
+body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 Inter,\"Segoe UI\",system-ui,sans-serif;background:#f2f4f7;color:#1d2330}\
 main{width:min(22rem,calc(100vw - 3rem))}\
 h1{font-size:1.6rem;margin:0 0 .25rem}\
 p{margin:0 0 1.5rem;color:#5a6275}\
 label{display:block;font-weight:600;margin:0 0 1rem}\
-input{box-sizing:border-box;display:block;width:100%;margin-top:.3rem;padding:.65rem .75rem;font:inherit;border:1px solid #b9c0ce;border-radius:8px;background:#fff;color:inherit}\
+input{box-sizing:border-box;display:block;width:100%;margin-top:.3rem;padding:.65rem .75rem;font:inherit;border:1px solid #b9c0ce;border-radius:4px;background:#fff;color:inherit}\
 input:focus-visible,button:focus-visible{outline:3px solid #7aa7f0;outline-offset:1px}\
-button{width:100%;padding:.7rem;font:inherit;font-weight:600;border:0;border-radius:8px;background:#1f5fc4;color:#fff;cursor:pointer}\
-button:hover{background:#184da0}\
-.no{padding:.6rem .75rem;border-radius:8px;background:#fbe4e4;color:#8d1f1f}\
+button{width:100%;padding:.7rem;font:inherit;font-weight:600;border:0;border-radius:4px;background:#0f68f0;color:#fff;cursor:pointer}\
+button:hover{background:#0634c4}\
+.no{padding:.6rem .75rem;border-radius:4px;background:#fbe4e4;color:#8d1f1f}\
 small{display:block;margin-top:1.25rem;color:#5a6275}\
-@media(prefers-color-scheme:dark){body{background:#14171f;color:#e8ebf2}p,small{color:#a3abbd}input{background:#1d212c;border-color:#454d60}.no{background:#4a1f24;color:#ffd6d6}}";
+@media(prefers-color-scheme:dark){body{background:#18181a;color:#eeeef0}p,small{color:#b6b6bc}input{background:#222224;border-color:#84848b}.no{background:#4a1f24;color:#ffd6d6}}";
 
 pub fn escape(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
@@ -79,8 +79,12 @@ pub fn sign_in(french: bool, email: &str, no: Option<No>, light: bool) -> String
 /// `index.html` for the person signed in: the app reads whom to open, and with what, from it.
 ///
 /// With `signature`, what they sign with too (`Some(None)`: nothing, any more).
-pub fn app(index: &str, email: &str, token: &str, origin: &str, signature: Option<Option<Signature>>) -> String {
+pub fn app(index: &str, email: &str, token: &str, origin: &str, signature: Option<Option<Signature>>, assistant: bool) -> String {
     let mut told = json!({"email": email, "session": format!("{origin}/jmap/session"), "token": token, "signOut": "sign-out"});
+    if assistant {
+        // (The phone's page of it, which works on any screen.)
+        told["assistant"] = json!("m/ask");
+    }
     if let Some(s) = signature {
         told["signature"] = s.map_or(json!({}), |s| json!({"html": s.html, "text": s.text(), "company": s.company}));
     }

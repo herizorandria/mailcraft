@@ -231,7 +231,16 @@ fn context(app: &MailApp) -> String {
 /// `ui.assistant`: open or close the panel, ask something, or stop.
 pub(crate) fn command(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     if app.services.assistant.is_none() {
-        return Err(tl!("The assistant needs the desktop app.").into());
+        // (That page is asked by hand: nothing is typed there for anybody.)
+        let Some(open) = app.services.assistant_page.as_ref().filter(|_| p.get("prompt").is_none() && p.get("stop").is_none()) else {
+            return Err(tl!("The assistant needs the desktop app.").into());
+        };
+        let chosen = app.session.sel.messages.last().filter(|_| app.session.sel.messages.len() == 1);
+        let about = chosen.and_then(|id| app.session.mailbox.message(*id)).and_then(|m| m.server.as_ref()).map_or("", |s| s.id.as_str());
+        if !open(about) {
+            return Err(tl!("The browser didn't open the assistant. Allow this site to open windows, then try again.").into());
+        }
+        return Ok(json!({"opened": true}));
     }
     if p.get("stop").and_then(Value::as_bool) == Some(true) {
         stop(app);

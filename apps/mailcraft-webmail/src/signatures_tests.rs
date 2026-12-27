@@ -130,9 +130,9 @@ fn junk_never_panics() {
 #[test]
 fn the_page_of_the_app_says_it_without_being_changed_by_it() {
     let s = Signature { html: "\"><script>x</script>".into(), company: true };
-    let page = app("<head></head>", "a@example.org", "t", "https://w.example", Some(Some(s)));
+    let page = app("<head></head>", "a@example.org", "t", "https://w.example", Some(Some(s)), false);
     assert!(!page.contains("<script>") && page.contains("signature"), "{page}");
-    assert!(!app("<head></head>", "a@example.org", "t", "https://w.example", None).contains("signature"));
+    assert!(!app("<head></head>", "a@example.org", "t", "https://w.example", None, false).contains("signature"));
 }
 
 /// With the Dovecot and Exim of `docs/hestia.md` › tests.

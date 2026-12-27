@@ -28,7 +28,7 @@ pub(crate) fn named(accounts: &[PageAccount], email: &str, session: &str) -> boo
 }
 
 /// What a server that serves MailCraft itself, to somebody it has signed in, says in the page:
-/// `<meta name="mailcraft-host" content='{"email", "session", "token", "signOut"}'>`. (Its policy
+/// `<meta name="mailcraft-host" content='{"email", "session", "token", "signOut", "assistant"}'>`. (Its policy
 /// may then refuse every script but the app's own.)
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct HostTold {
@@ -38,6 +38,8 @@ pub(crate) struct HostTold {
     pub(crate) token: String,
     /// Where signing out is, beside the page.
     pub(crate) sign_out: Option<String>,
+    /// Where the server's own assistant is, when it has one.
+    pub(crate) assistant: Option<String>,
     /// What the server keeps as this person's signature, when it keeps any.
     pub(crate) signature: Option<Signed>,
 }
@@ -79,12 +81,19 @@ pub(crate) fn host_told(text: &str) -> Option<HostTold> {
         email: field("email")?.to_string(),
         session: field("session")?.to_string(),
         token: field("token")?.to_string(),
+        assistant: field("assistant").filter(|p| *p == "m/ask").map(str::to_string),
         sign_out: field("signOut").filter(plain).map(str::to_string),
         signature: told.get("signature").filter(|s| s.is_object()).map(|s| {
             let text = |name: &str| s.get(name).and_then(serde_json::Value::as_str).unwrap_or_default().to_string();
             Signed { html: text("html"), text: text("text"), company: s.get("company").and_then(serde_json::Value::as_bool).unwrap_or(false) }
         }),
     })
+}
+
+/// The assistant's page about the message `id`, or about none: only a name such as the server gives.
+pub(crate) fn assistant_address(page: &str, id: &str) -> String {
+    let plain = !id.is_empty() && id.len() <= 100 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    format!("{page}?about={}", if plain { id } else { "" })
 }
 
 /// What a run does with the secret at hand now.

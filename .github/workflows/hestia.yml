@@ -59,6 +59,8 @@ jobs:
       - name: Build
         env:
           TRUNK_OFFLINE: "true"
+          # French beside the English that is always in: the others weigh more than the app.
+          MAILCRAFT_LANGUAGES: fr
         run: bash packaging/web/build.sh
       - name: Build the microphone of the phone's pages
         run: bash packaging/hestia/voice.sh dist/web

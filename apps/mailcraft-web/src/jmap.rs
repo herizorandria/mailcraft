@@ -53,7 +53,9 @@ use wasm_bindgen::{JsCast as _, JsValue};
 use wasm_bindgen_futures::JsFuture;
 
 use crate::fetch::Fetch;
-use crate::jmap_rules::{Next, PICTURE_MS, PageAccount, SIGNED, Signed, again, host_told, named, no_picture, redirect_line, sign_steps, stopped};
+use crate::jmap_rules::{
+    Next, PICTURE_MS, PageAccount, SIGNED, Signed, again, assistant_address, host_told, named, no_picture, redirect_line, sign_steps, stopped,
+};
 use crate::push::Later;
 
 /// The most accounts a page may name.
@@ -68,6 +70,8 @@ pub(crate) struct Hook {
     secret: Option<Holds>,
     /// Where signing out is.
     sign_out: Option<String>,
+    /// Where the server's assistant is.
+    assistant: Option<String>,
     /// What the server that serves the page keeps as the signature.
     signature: Option<Signed>,
 }
@@ -87,7 +91,13 @@ impl Hook {
         let told = window.document()?.query_selector("meta[name=mailcraft-host]").ok().flatten();
         if let Some(told) = told.and_then(|meta| meta.get_attribute("content")).as_deref().and_then(host_told) {
             let account = PageAccount { email: told.email, session: told.session, bearer: true, name: String::new() };
-            return Some(Hook { accounts: vec![account], secret: Some(Holds::Told(told.token)), sign_out: told.sign_out, signature: told.signature });
+            return Some(Hook {
+                accounts: vec![account],
+                secret: Some(Holds::Told(told.token)),
+                sign_out: told.sign_out,
+                assistant: told.assistant,
+                signature: told.signature,
+            });
         }
         let window: JsValue = window.into();
         let hook = js_sys::Reflect::get(&window, &JsValue::from_str("mailcraftJmap")).ok().filter(JsValue::is_object)?;
@@ -107,7 +117,7 @@ impl Hook {
             })
             .collect();
         let secret = field(&hook, "secret").and_then(|value| value.dyn_into::<js_sys::Function>().ok());
-        Some(Hook { accounts, secret: secret.map(|secret| Holds::Asked(hook, secret)), sign_out: None, signature: None })
+        Some(Hook { accounts, secret: secret.map(|secret| Holds::Asked(hook, secret)), sign_out: None, assistant: None, signature: None })
     }
 
     /// Whether the page names accounts of its own.
@@ -227,6 +237,13 @@ pub(crate) fn install(services: &mut Services, ctx: &egui::Context, hook: Option
             if let Some(window) = web_sys::window() {
                 let _ = window.location().assign(&way);
             }
+        }));
+    }
+    if let Some(page) = hook.as_ref().and_then(|hook| hook.assistant.clone()) {
+        // (One tab for it, used again.)
+        services.assistant_page = Some(Box::new(move |about| {
+            let opened = web_sys::window().map(|w| w.open_with_url_and_target(&assistant_address(&page, about), "mailcraft-assistant"));
+            matches!(opened, Some(Ok(Some(_))))
         }));
     }
     if let Some(hook) = hook.filter(|hook| hook.secret.is_some()) {
