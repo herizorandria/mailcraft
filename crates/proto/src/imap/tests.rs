@@ -833,10 +833,20 @@ fn searching_a_header_answers_the_uids_it_names() {
         assert!(matches!(Imap::resume(&mut s).uid_search_header(field, text), Err(ProtoError::Protocol(_))), "{field:?} {text:?}");
         assert_eq!(s.sent(), "", "{field:?} {text:?}");
     }
-    // A server that names more messages than are ever looked for is taken at its first word.
+    // Of more messages than are ever looked for, the latest are kept, whatever their order.
     let many: String = (1..=5000).map(|n| format!(" {n}")).collect();
     let mut s = Script::new(format!("* SEARCH{many}\r\nA0001 OK done\r\n"));
-    assert_eq!(Imap::resume(&mut s).uid_search_header("Message-ID", "<a@example.org>").map(|uids| uids.len()), Ok(MAX_FOUND));
+    let last = 5000 - u32::try_from(MAX_FOUND).unwrap() + 1;
+    assert_eq!(Imap::resume(&mut s).uid_search_header("Message-ID", "<a@example.org>"), Ok((last..=5000).collect()));
+}
+
+#[test]
+fn the_unread_are_asked_of_the_server() {
+    let mut s = Script::new("* SEARCH 7 2\r\nA0001 OK done\r\nA0002 NO not now\r\n");
+    let mut imap = Imap::resume(&mut s);
+    assert_eq!(imap.uid_search_unseen(), Ok(vec![2, 7]));
+    assert!(matches!(imap.uid_search_unseen(), Err(ProtoError::Rejected(_))));
+    assert_eq!(s.sent(), "A0001 UID SEARCH UNDELETED UNSEEN\r\nA0002 UID SEARCH UNDELETED UNSEEN\r\n");
 }
 
 #[test]

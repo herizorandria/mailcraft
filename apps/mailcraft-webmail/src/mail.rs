@@ -104,7 +104,7 @@ fn learn(desk: &mut Desk, s: &Session, f: &Folder) -> Result<Selected, Trouble> 
 
 pub fn email_query(w: &mut Work, args: &Map<String, Value>) -> Done {
     let filter = args.get("filter").and_then(Value::as_object);
-    let known = |f: &Map<String, Value>| f.keys().all(|k| k == "inMailbox" || k == "text");
+    let known = |f: &Map<String, Value>| f.iter().all(|(k, v)| k == "inMailbox" || k == "text" || (k == "notKeyword" && v == "$seen"));
     let inside = filter.filter(|f| known(f)).and_then(|f| f.get("inMailbox")).and_then(Value::as_str);
     let words = filter.and_then(|f| f.get("text")).and_then(Value::as_str);
     let Some(inside) = inside else { return Err(Fault::Method("unsupportedFilter", "one mailbox is listed".into())) };
@@ -129,6 +129,10 @@ pub fn email_query(w: &mut Work, args: &Map<String, Value>) -> Done {
     if let Some(words) = words {
         let found = w.desk.with(&w.session.email, w.session.password.as_str(), true, &mut |l| l.uid_search_text(words))?;
         all.retain(|(_, uid)| found.binary_search(uid).is_ok());
+    }
+    if filter.is_some_and(|f| f.contains_key("notKeyword")) {
+        let unseen = w.desk.with(&w.session.email, w.session.password.as_str(), true, &mut |l| l.uid_search_unseen())?;
+        all.retain(|(_, uid)| unseen.binary_search(uid).is_ok());
     }
     all.sort_unstable();
     if !oldest_first {

@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 use crate::api::Work;
 use crate::imap::Trouble;
 use crate::mail;
-use crate::phone::{No, Phone, args, name, words};
+use crate::phone::{No, Phone, args, name, patch, words};
 use crate::sessions::{Session, lock};
 
 /// The most requests of one address in a day, and at once of everybody.
@@ -249,6 +249,9 @@ fn look_for(p: &mut Phone, talk: &mut Talk, a: &Value) -> Result<Value, String> 
     if !words.is_empty() {
         filter["text"] = json!(words);
     }
+    if a["unread"] == true {
+        filter["notKeyword"] = json!("$seen");
+    }
     let sort = json!([{"property": "receivedAt", "isAscending": false}]);
     let query = args(json!({"filter": filter, "sort": sort, "position": 0, "limit": MOST_LOOKED}));
     let found = mail::email_query(&mut p.w, &query).map_err(|e| sorry(e.into()))?;
@@ -365,14 +368,7 @@ pub fn agree(p: &mut Phone, talk: &mut Talk, n: usize) -> Result<(), No> {
     if done.is_some() {
         return Ok(());
     }
-    let patch = match (what.as_str(), &to) {
-        ("flag", _) => json!({"keywords/$flagged": true}),
-        ("unflag", _) => json!({"keywords/$flagged": null}),
-        ("read", _) => json!({"keywords/$seen": true}),
-        ("unread", _) => json!({"keywords/$seen": null}),
-        (_, Some((folder, _))) => json!({"mailboxIds": {folder.as_str(): true}}),
-        _ => return Err(No::NotFound),
-    };
+    let patch = patch(what, to.as_ref().map(|(folder, _)| folder.as_str())).ok_or(No::NotFound)?;
     let update: serde_json::Map<String, Value> = ids.iter().map(|id| (id.clone(), patch.clone())).collect();
     let r = mail::email_set(&mut p.w, &args(json!({"update": update})))?;
     let count = r["updated"].as_object().map_or(0, serde_json::Map::len);
@@ -455,18 +451,29 @@ impl Assistant {
         }
     }
 
+    /// Answer, or leave the conversation as the model knew it before: a request that was cut short
+    /// goes whole, since a call without its answer is refused by providers, that time and each
+    /// time after.
     fn answer(&self, s: &Session, talk: &mut Talk, said: Said, smtp: u16, french: bool) -> Result<(), Stop> {
+        let begin = talk.history.len();
+        let done = self.rounds(s, talk, said, smtp, french);
+        if done.is_err() {
+            talk.history.truncate(begin);
+        }
+        done
+    }
+
+    fn rounds(&self, s: &Session, talk: &mut Talk, said: Said, smtp: u16, french: bool) -> Result<(), Stop> {
         let never = AtomicBool::new(false);
         let said = match said {
             Said::Words(w) => w,
             Said::Sound(bytes) => {
-                let samples: Vec<f32> = bytes.chunks_exact(2).map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32_768.0).collect();
+                let samples: Vec<f32> = bytes.as_chunks::<2>().0.iter().map(|b| f32::from(i16::from_le_bytes(*b)) / 32_768.0).collect();
                 let wav = audio::wav(&samples, RATE, 1).ok_or(Failure::NothingHeard)?;
                 turn::transcribe(&*self.via, &self.to, &wav, &never)?
             }
         };
         talk.lines.push(Line::You(said.clone()));
-        let begin = talk.history.len();
         talk.history.push(json!({"role": "user", "content": said}));
         // (The desk is held for each look alone: the mailbox can be used while the model thinks.)
         let now = {
@@ -479,22 +486,14 @@ impl Assistant {
         let system = json!({"role": "system", "content": format!("{INSTRUCTIONS}\nNOW. {now}")});
         let tools = tools();
         for _ in 0..MOST_ROUNDS {
+            turn::make_room(&mut talk.history);
             let messages: Vec<Value> = std::iter::once(system.clone()).chain(talk.history.iter().cloned()).collect();
-            let got = turn::ask(&*self.via, &wire::chat(&self.to, &messages, Some(&tools)), &never)
-                .and_then(|v| wire::message(&v).ok_or(Failure::Unreadable));
-            let mut message = match got {
-                Ok(m) => m,
-                Err(f) => {
-                    // A call without its answer can't be sent again: the request goes.
-                    talk.history.truncate(begin);
-                    return Err(f.into());
-                }
-            };
+            let got = turn::ask(&*self.via, &wire::chat(&self.to, &messages, Some(&tools)), &never)?;
+            let mut message = wire::message(&got).ok_or(Failure::Unreadable)?;
             let calls: Vec<Value> = message["tool_calls"].as_array().cloned().unwrap_or_default();
             if calls.is_empty() {
                 let text = wire::content(&message).trim().chars().take(6_000).collect::<String>();
                 if text.is_empty() && matches!(talk.lines.last(), Some(Line::You(_)) | None) {
-                    talk.history.truncate(begin);
                     return Err(Failure::Unreadable.into());
                 }
                 talk.history.push(json!({"role": "assistant", "content": if text.is_empty() { "(shown)" } else { &text }}));
@@ -515,7 +514,6 @@ impl Assistant {
                 talk.history.push(json!({"role": "tool", "tool_call_id": call["id"], "content": result}));
             }
         }
-        talk.history.truncate(begin);
         Err(Failure::TooManySteps.into())
     }
 

@@ -83,17 +83,34 @@ pub fn day(window: &mut dyn Backend, args: &Value, today: Date) -> Result<Value,
     Ok(out)
 }
 
+/// Whether the original a message answers begins at the first of `lines`, as mail programs write
+/// it: marked with `>`, under a rule, under a line that says who wrote (folded over up to three
+/// lines), or under the original's own header.
+fn begins_original(lines: &[&str]) -> bool {
+    let line = |n: usize| lines.get(n).map(|l| l.trim().replace(['\u{a0}', '\u{202f}'], " ")).unwrap_or_default();
+    let first = line(0);
+    if first.starts_with('>') || first.starts_with("________") || (first.starts_with("-----") && first.ends_with("-----")) {
+        return true;
+    }
+    let says_who = |t: &str| t.ends_with(':') && (t.contains(" wrote") || t.contains(" a écrit"));
+    if says_who(&first) {
+        return true;
+    }
+    if first.starts_with("Le ") || first.starts_with("On ") {
+        let two = format!("{first} {}", line(1));
+        if says_who(&two) || says_who(&format!("{two} {}", line(2))) {
+            return true;
+        }
+    }
+    let is = |t: &str, names: &[&str]| t.split_once(':').is_some_and(|(name, _)| names.contains(&name.trim().trim_matches('*').trim()));
+    is(&first, &["De", "From"]) && (1..=3).any(|n| is(&line(n), &["Envoyé", "Date", "Sent", "À", "A", "To"]))
+}
+
 /// What the owner wrote of a message: down to the original it answers.
 pub fn own_words(body: &str) -> String {
-    let quoted = |line: &str| {
-        let t = line.trim();
-        t.starts_with('>')
-            || (t.starts_with("-----") && t.ends_with("-----"))
-            || (t.ends_with(':') && (t.contains(" wrote") || t.contains(" a écrit")))
-            || t.starts_with("________")
-    };
-    let text: Vec<&str> = body.lines().take_while(|l| !quoted(l)).collect();
-    text.join("\n").trim().chars().take(EXAMPLE).collect()
+    let lines: Vec<&str> = body.lines().collect();
+    let end = (0..lines.len()).find(|n| lines.get(*n..).is_some_and(begins_original)).unwrap_or(lines.len());
+    lines.get(..end).unwrap_or_default().join("\n").trim().chars().take(EXAMPLE).collect()
 }
 
 /// `my_writing`.

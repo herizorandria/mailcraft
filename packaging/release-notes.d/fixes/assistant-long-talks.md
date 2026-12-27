@@ -1,0 +1,4 @@
+- The assistant leaves out its oldest look-ups when a long request would no longer fit the provider's limit, and takes only your own words, never the message you answered, as examples of how you write.
+- MailCraft as webmail: the phone's assistant goes on after the mail server failed in the middle of a request; before, every later request of that conversation could be refused.
+- A search on a mail server that finds more than 1,000 messages keeps the newest, not the oldest.
+- MailCraft as webmail: a `Bcc` line is taken out of a message as it is sent, whichever program wrote it, and failed sign-ins from one IPv6 connection are counted together.

@@ -3,6 +3,7 @@
 //! Who is signed in, in memory alone, and how often a sign-in may fail.
 
 use std::collections::HashMap;
+use std::net::{IpAddr, Ipv6Addr};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -78,6 +79,16 @@ fn random() -> Option<String> {
     Some(hex(&bytes))
 }
 
+/// What failed sign-ins are counted under: an IPv4 address, or the /64 of an IPv6 one, all of
+/// which belongs to one connection, whose owner could have a new address for each try.
+fn network(from: &str) -> String {
+    match from.parse::<IpAddr>().map(|ip| ip.to_canonical()) {
+        Ok(IpAddr::V6(ip)) => format!("{}/64", Ipv6Addr::from(u128::from(ip) >> 64 << 64)),
+        Ok(IpAddr::V4(ip)) => ip.to_string(),
+        Err(_) => from.to_string(),
+    }
+}
+
 impl Sessions {
     /// Sign `email` in: the cookie of the new session. (Kept under digests: the time a look-up
     /// takes tells nothing of a cookie or a token.)
@@ -124,7 +135,6 @@ impl Sessions {
         lock(&self.0).drop_one(&digest(cookie.as_bytes()));
     }
 
-    /// Forget what is over.
     /// The mail server no longer takes the password of `session`: it was changed.
     pub fn end(&self, session: &Arc<Session>) {
         let mut b = lock(&self.0);
@@ -134,6 +144,7 @@ impl Sessions {
         }
     }
 
+    /// Forget what is over.
     pub fn sweep(&self) {
         let mut b = lock(&self.0);
         let over: Vec<String> = b.by_cookie.iter().filter(|(_, s)| s.over()).map(|(k, _)| k.clone()).collect();
@@ -147,12 +158,12 @@ impl Sessions {
     pub fn may_try(&self, from: &str, email: &str) -> bool {
         let b = lock(&self.0);
         let under = |key: &str, most: u32| b.fails.get(key).is_none_or(|(since, n)| since.elapsed() >= WINDOW || *n < most);
-        under(&format!("from {from}"), FAILS_FROM) && under(&format!("to {email}"), FAILS_TO) && b.fails.len() < MOST_COUNTED
+        under(&format!("from {}", network(from)), FAILS_FROM) && under(&format!("to {email}"), FAILS_TO) && b.fails.len() < MOST_COUNTED
     }
 
     pub fn failed(&self, from: &str, email: &str) {
         let mut b = lock(&self.0);
-        for key in [format!("from {from}"), format!("to {email}")] {
+        for key in [format!("from {}", network(from)), format!("to {email}")] {
             let entry = b.fails.entry(key).or_insert((Instant::now(), 0));
             if entry.0.elapsed() >= WINDOW {
                 *entry = (Instant::now(), 0);

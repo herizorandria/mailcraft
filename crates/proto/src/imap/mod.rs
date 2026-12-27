@@ -1329,17 +1329,24 @@ impl<S: Read + Write> Imap<S> {
         self.uids_found(Command::new("UID SEARCH CHARSET UTF-8 UNDELETED TEXT").string(text.as_bytes()))
     }
 
-    /// The UIDs a SEARCH answers.
+    /// UID SEARCH UNDELETED UNSEEN: the messages of the open mailbox that nobody has read, other
+    /// than those marked as deleted, by UID in UID order, at most [`MAX_FOUND`] of them.
+    pub fn uid_search_unseen(&mut self) -> Result<Vec<u32>, ProtoError> {
+        self.uids_found(Command::new("UID SEARCH UNDELETED UNSEEN"))
+    }
+
+    /// The UIDs a SEARCH answers. Past [`MAX_FOUND`] of them the highest are kept: the latest to
+    /// come, which are the ones looked for.
     fn uids_found(&mut self, command: Command<'_>) -> Result<Vec<u32>, ProtoError> {
         let mut found = BTreeSet::new();
         self.run(command, &mut |values| {
             if values.first().and_then(Value::atom).is_some_and(|word| word.eq_ignore_ascii_case("SEARCH")) {
                 let uids = values.iter().skip(1).filter_map(Value::atom).filter_map(|n| n.parse::<u32>().ok()).filter(|uid| *uid != 0);
                 for uid in uids {
-                    if found.len() >= MAX_FOUND {
-                        break;
-                    }
                     found.insert(uid);
+                    if found.len() > MAX_FOUND {
+                        found.pop_first();
+                    }
                 }
             }
         })?;

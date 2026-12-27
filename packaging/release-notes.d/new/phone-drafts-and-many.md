@@ -1,0 +1,1 @@
+- MailCraft as webmail, on a phone: unread mail alone, several messages filed, marked or deleted at once, drafts kept on the server and gone on with there, and blind copies (docs/hestia.md).
