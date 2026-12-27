@@ -74,6 +74,17 @@ label.pick input{flex:none;width:1.5rem;height:1.5rem;margin:0;accent-color:var(
 .bulk div+div{margin-top:.5rem;flex-wrap:nowrap}\
 .bulk button{flex:none;padding:.5rem .8rem}\
 .bulk select{flex:1;min-width:0}\
+.side{display:none}\
+@media(min-width:60rem){\
+.side{display:block;position:fixed;left:0;top:3.45rem;bottom:0;width:15rem;padding:.5rem;overflow-y:auto;border-right:1px solid var(--line)}\
+.side a{display:flex;gap:.5rem;align-items:center;min-height:38px;padding:0 .75rem;border-radius:.5rem;color:inherit;text-decoration:none}\
+.side a.under{padding-left:1.75rem}\
+.side a:hover,li>a:hover,label.pick:hover{background:var(--soft)}\
+.side a[aria-current]{background:var(--soft);color:var(--accent);font-weight:700}\
+.side span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\
+.side hr{border:0;border-top:1px solid var(--line);margin:.5rem 0}\
+main:has(.side){max-width:64rem;margin:0 auto 0 15rem}\
+.ai{left:17rem}}\
 .none{padding:3rem 1rem;text-align:center;color:var(--dim)}\
 .said{margin:.75rem 1rem;padding:.65rem .8rem;border-radius:.5rem;background:var(--soft)}\
 .no{background:var(--nobg);color:var(--no)}\

@@ -62,6 +62,29 @@ fn the_sign_in_page_runs_nothing_and_isnt_framed() {
 }
 
 #[test]
+fn the_light_version_has_no_app_and_no_api() {
+    let mut g = Gateway::new(1, 1, Site::default());
+    g.light = true;
+    for (method, path) in [("GET", "/jmap/session"), ("POST", "/jmap/api"), ("GET", "/app-1.js"), ("GET", "/index-1_bg.wasm")] {
+        assert_eq!(g.handle(&ask(method, path, &[("authorization", "Bearer x")], b"{}")).status, 404, "{path}");
+    }
+    let page = String::from_utf8(g.handle(&ask("GET", "/", &[], b"")).body).unwrap();
+    assert!(page.contains("name=\"password\"") && !page.contains("kept in this browser"));
+
+    let folder = std::env::temp_dir().join(format!("mailcraft-light-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    for name in ["index.html", "app.js", "voice.js", "voice_bg.wasm"] {
+        std::fs::write(folder.join(name), "x").unwrap();
+    }
+    let site = Site::light(&folder);
+    let mut names: Vec<&str> = site.files.keys().map(String::as_str).collect();
+    names.sort();
+    assert_eq!((names, site.index.as_str()), (vec!["voice.js", "voice_bg.wasm"], ""));
+    std::fs::remove_dir_all(&folder).unwrap();
+    assert!(Site::light(&folder).files.is_empty());
+}
+
+#[test]
 fn a_form_of_another_site_signs_nobody_in() {
     let g = alone();
     let form = b"email=a%40example.org&password=x";
@@ -89,7 +112,7 @@ fn signing_out_takes_the_cookie_and_what_the_browser_kept() {
 
 #[test]
 fn what_somebody_typed_is_text_on_the_page() {
-    let page = pages::sign_in(false, "\"><script>alert(1)</script>", Some(pages::No::Wrong));
+    let page = pages::sign_in(false, "\"><script>alert(1)</script>", Some(pages::No::Wrong), false);
     assert!(!page.contains("<script"));
     let app = pages::app("<head></head>", "o'\"<b>@example.org", "tok", "https://h", None);
     assert!(app.contains("<meta name=\"mailcraft-host\"") && !app.contains("<b>"));
@@ -106,6 +129,34 @@ fn only_the_apps_own_files_are_served() {
     assert_eq!((whole.status, header(&whole, "content-encoding")), (200, None));
     assert_eq!(header(&packed, "content-encoding"), Some("gzip"));
     assert!(packed.body.len() < whole.body.len());
+}
+
+#[test]
+fn the_server_can_ask_for_french() {
+    let mut s = Site { index: "<html lang=\"en\"><script src=\"./init-1.js\"></script>Loading MailCraft&hellip;".into(), ..Default::default() };
+    s.add("init-1.js", "text/javascript", b"start()".to_vec());
+    s.in_french();
+    assert!(s.index.contains("lang=\"fr\"") && s.index.contains("./init-1.js?fr") && s.index.contains("Chargement"));
+    let g = Gateway::new(1, 1, s);
+    let js = String::from_utf8(g.handle(&ask("GET", "/init-1.js?fr", &[], b"")).body).unwrap();
+    assert!(js.starts_with("Object.defineProperty(navigator") && js.ends_with("start()"));
+    let page = String::from_utf8(g.handle(&ask("GET", "/", &[("accept-language", "en")], b"")).body).unwrap();
+    assert!(page.contains("Connectez-vous"));
+}
+
+#[test]
+fn brotli_from_the_package_goes_to_who_takes_it() {
+    let folder = std::env::temp_dir().join(format!("mailcraft-br-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, body) in [("index.html", "<head></head>"), ("app-1.js", "whole"), ("app-1.js.br", "small")] {
+        std::fs::write(folder.join(name), body).unwrap();
+    }
+    let g = Gateway::new(1, 1, Site::load(&folder).unwrap());
+    std::fs::remove_dir_all(&folder).unwrap();
+    let br = g.handle(&ask("GET", "/app-1.js", &[("accept-encoding", "gzip, br")], b""));
+    assert_eq!((header(&br, "content-encoding"), br.body.as_slice()), (Some("br"), b"small".as_slice()));
+    assert_eq!(header(&g.handle(&ask("GET", "/app-1.js", &[("accept-encoding", "gzip")], b"")), "content-encoding"), None);
+    assert_eq!(g.handle(&ask("GET", "/app-1.js.br", &[], b"")).status, 404);
 }
 
 #[test]
@@ -210,6 +261,7 @@ fn nobody_is_told_of_a_blind_copy() {
 fn it_listens_to_this_machine_alone() {
     let read = |line: &str| Config::read(line.split_whitespace().map(str::to_string));
     assert!(read("--site x").is_ok() && read("--site x --listen [::1]:80 --imap 1143").is_ok());
+    assert!(read("--light").is_ok_and(|c| c.light && c.site.is_none()) && read("--light --site x --imap 1143").is_ok_and(|c| c.site.is_some()));
     assert_eq!(read("--site x --listen unix:/run/m/web.sock").unwrap().listen, crate::Listen::Socket("/run/m/web.sock".into()));
     for bad in [
         "",
@@ -227,4 +279,21 @@ fn it_listens_to_this_machine_alone() {
 /// The JSON of an answer.
 pub fn read(r: &Response) -> Value {
     serde_json::from_slice(&r.body).unwrap_or(json!(null))
+}
+
+#[test]
+fn the_light_version_takes_french_and_brotli_too() {
+    let folder = std::env::temp_dir().join(format!("mailcraft-light-br-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, body) in [("voice.js", "whole"), ("voice.js.br", "small")] {
+        std::fs::write(folder.join(name), body).unwrap();
+    }
+    let mut site = Site::light(&folder);
+    std::fs::remove_dir_all(&folder).unwrap();
+    site.in_french();
+    let mut g = Gateway::new(1, 1, site);
+    g.light = true;
+    let page = String::from_utf8(g.handle(&ask("GET", "/", &[("accept-language", "en")], b"")).body).unwrap();
+    assert!(page.contains("Connectez-vous"));
+    assert_eq!(g.handle(&ask("GET", "/voice.js", &[("accept-encoding", "br")], b"")).body, b"small");
 }

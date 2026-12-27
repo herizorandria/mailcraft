@@ -275,3 +275,22 @@ fn a_phone_goes_on_with_a_draft_and_files_many_at_once() {
     assert!(go(&format!("{trash}/do"), &form(&there, "what=gone")).ends_with("ok=gone&n=3"));
     assert!(ids(&text(&get(&vola, &trash)), &many).is_empty());
 }
+
+/// The light version gives a computer the same pages, with the folders beside them.
+#[test]
+#[ignore = "wants an IMAP and an SMTP server on this machine"]
+fn a_computer_gets_the_light_pages_too() {
+    let port = |name: &str| std::env::var(name).unwrap().parse().unwrap();
+    let mut g = Gateway::new(port("MAILCRAFT_TEST_IMAP"), port("MAILCRAFT_TEST_SMTP"), Site::default());
+    g.light = true;
+    let desk = ("user-agent", "Mozilla/5.0 (X11; Linux x86_64) Chrome/140 Safari/537.36");
+    let r = g.handle(&ask("POST", "/sign-in", &[HERE, desk], b"email=rado%40example.org&password=secret-1"));
+    assert_eq!(header(&r, "clear-site-data"), Some("\"storage\""));
+    let cookie = header(&r, "set-cookie").unwrap().split(';').next().unwrap().to_string();
+    let get = |path: &str| g.handle(&ask("GET", path, &[desk, ("cookie", &cookie)], b""));
+    assert_eq!((header(&get("/"), "location"), header(&get("/?full"), "location")), (Some("/m/"), Some("/m/")));
+    let page = String::from_utf8(get("/m/").body).unwrap();
+    assert!(page.contains("class=\"side\"") && page.contains("aria-current=\"true\""), "{page}");
+    let page = String::from_utf8(get("/m/folders").body).unwrap();
+    assert!(!page.contains("/?full") && page.contains("/sign-out"), "{page}");
+}

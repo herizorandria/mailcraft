@@ -91,21 +91,32 @@ jobs:
           toolchain: 1.98.1
           targets: ${{ matrix.arch }}-unknown-linux-musl
       # Static, so that it runs on every Debian and Ubuntu HestiaCP does.
-      - name: musl
-        run: .github/scripts/apt-mirrors.sh && sudo apt-get install -y musl-tools
+      - name: musl and brotli
+        run: .github/scripts/apt-mirrors.sh && sudo apt-get install -y musl-tools brotli
       - name: Test
         run: cargo test --locked -p mailcraft-webmail
+      # Without the catalogues of the desktop app (21 MB): the gateway has its own few words.
       - name: Build
-        run: cargo build --release --locked -p mailcraft-webmail --target "$TARGET"
+        env:
+          MAILCRAFT_LANGUAGES: ""
+        run: cargo build --profile hestia --locked -p mailcraft-webmail --target "$TARGET"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: hestia-site
           path: dist/web
       - name: Pack
-        run: bash packaging/hestia/package.sh "target/$TARGET/release/mailcraft-webmail"
+        run: |
+          bash packaging/hestia/package.sh "target/$TARGET/hestia/mailcraft-webmail"
+          bash packaging/hestia/package.sh --light "target/$TARGET/hestia/mailcraft-webmail"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mailcraft-hestia-${{ matrix.arch }}
-          path: dist/mailcraft-hestia-*.tar.gz
+          path: dist/mailcraft-hestia-[0-9]*.tar.gz
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mailcraft-hestia-light-${{ matrix.arch }}
+          path: dist/mailcraft-hestia-light-*.tar.gz
           if-no-files-found: error
           retention-days: 90
