@@ -95,7 +95,7 @@ fn submit(w: &mut Work, one: &Value) -> Result<String, No> {
     let to: Vec<&str> = to.iter().map(String::as_str).collect();
     // Nothing has gone while any of this fails: the message waits, or is held with the reason.
     let trouble = |e: ProtoError| match e {
-        ProtoError::Rejected(_) | ProtoError::Auth(_) => no("forbiddenToSend", &said(&e)),
+        ProtoError::Rejected(_) | ProtoError::Auth(_) | ProtoError::NotSignedIn(_) => no("forbiddenToSend", &said(&e)),
         _ => No::Fault(Fault::Method("serverUnavailable", "the mail server doesn't take mail now".into())),
     };
     let mut smtp = Smtp::connect(dial(w.smtp)?).map_err(trouble)?;
