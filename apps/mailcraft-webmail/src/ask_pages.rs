@@ -6,12 +6,12 @@
 //! HTML is ever on it.
 
 use crate::api::Work;
-use crate::ask::{Assistant, Line, Offer, Said, Talk, Why, agree};
+use crate::ask::{Assistant, Line, Meeting, Offer, Piece, Reply, Said, Talk, Why, agree, calendar_file, marks, touch};
 use crate::gateway::{Request, Response, form};
 use crate::imap::Trouble;
 use crate::pages::escape;
 use crate::phone::{Has, No, Phone, addresses, shown};
-use crate::phone_pages::{cmd, icon, page};
+use crate::phone_pages::{cmd, encode, icon, page};
 use crate::sessions::{Session, lock};
 
 /// Agreed: mail may go to the provider. For this browser, a year.
@@ -72,6 +72,11 @@ pub fn handle(a: &Assistant, r: &Request, rest: &str, s: &Session, smtp: u16, fr
             if said.is_empty() {
                 return back();
             }
+            // (The button of one message names it by its number, which two alike don't share.)
+            let said = match field("n").parse::<usize>() {
+                Ok(n) if n > 0 && n <= talk.told.len() => format!("{said} [#{n}]"),
+                _ => said,
+            };
             match a.ask(s, &mut talk, Said::Words(said), smtp, french) {
                 Ok(()) => back(),
                 Err(t) => failed(&t),
@@ -91,6 +96,25 @@ pub fn handle(a: &Assistant, r: &Request, rest: &str, s: &Session, smtp: u16, fr
                 Phone { w: Work::new(&mut desk, s, smtp), french, helped: true, administers: false, signatures: has.signatures, light: has.light };
             match field("n").parse().map_err(|_| No::NotFound).and_then(|n| agree(&mut p, &mut talk, n)) {
                 Err(No::Server(t)) => failed(&t),
+                _ => back(),
+            }
+        }
+        ("POST", "/touch") => {
+            let mut desk = lock(&s.desk);
+            let mut p =
+                Phone { w: Work::new(&mut desk, s, smtp), french, helped: true, administers: false, signatures: has.signatures, light: has.light };
+            match field("n").parse().map_err(|_| No::NotFound).and_then(|n| touch(&mut p, &mut talk, n, field("what"))) {
+                Err(No::Server(t)) => failed(&t),
+                _ => back(),
+            }
+        }
+        ("GET", path) if path.starts_with("/event/") => {
+            let n = path.strip_prefix("/event/").and_then(|n| n.strip_suffix(".ics")).and_then(|n| n.parse::<usize>().ok());
+            match n.and_then(|n| talk.offers.get(n)) {
+                Some(Offer::Meet(m, _)) => {
+                    Response::new(200, "text/calendar; charset=utf-8", calendar_file(m, &format!("{}{path}{}", s.email, m.title)))
+                        .with("content-disposition", "attachment; filename=\"rendez-vous.ics\"")
+                }
                 _ => back(),
             }
         }
@@ -149,15 +173,20 @@ fn consent(provider: &str, french: bool, administers: bool) -> Response {
     shown(200, page(french, title, &format!("<a href=\"/m/\" aria-label=\"{back}\">{}</a><h1>{title}</h1>", icon("back")), &main))
 }
 
+/// `text` without its marks.
+fn words_of(text: &str) -> String {
+    marks(text).into_iter().filter_map(|p| if let Piece::Words(w) = p { Some(w) } else { None }).collect()
+}
+
 fn sheet(talk: &Talk, french: bool, voice: bool, administers: bool) -> Response {
     let say = |fr: &'static str, en: &'static str| if french { fr } else { en };
     let mut main = String::from("<section class=\"sheet\"><div class=\"talk\" aria-live=\"polite\">");
     let last = talk.lines.iter().rposition(|l| matches!(l, Line::Reply(_)));
     for (at, line) in talk.lines.iter().enumerate() {
         match line {
-            Line::You(t) => main.push_str(&format!("<div class=\"you\">{}</div>", escape(t))),
-            Line::Reply(t) if Some(at) == last => main.push_str(&format!("<div id=\"last\">{}</div>", escape(t))),
-            Line::Reply(t) => main.push_str(&format!("<div>{}</div>", escape(t))),
+            Line::You(t) => main.push_str(&format!("<div class=\"you\">{}</div>", escape(words_of(t).trim()))),
+            Line::Did(looked, opened) => main.push_str(&format!("<p class=\"did\">{}{}</p>", icon("search"), did(*looked, *opened, french))),
+            Line::Reply(r) => main.push_str(&answer(r, talk, Some(at) == last, &say)),
             Line::Trouble(why) => {
                 let text = match why {
                     Why::Enough => say("Vous avez atteint la limite de demandes pour aujourd'hui.", "You have reached today's limit of requests."),
@@ -176,12 +205,20 @@ fn sheet(talk: &Talk, french: bool, voice: bool, administers: bool) -> Response 
             }
             Line::Offer(n) => {
                 if let Some(o) = talk.offers.get(*n) {
-                    main.push_str(&card(*n, o, &say));
+                    main.push_str(&card(*n, o, talk, french));
                 }
             }
         }
     }
     main.push_str("</div>");
+    // What it thinks comes next, after its last answer; to begin with, what most people ask.
+    if let Some(Line::Reply(r)) = talk.lines.last()
+        && !r.next.is_empty()
+    {
+        main.push_str("<form class=\"quick\" method=\"post\" action=\"/m/ask\">");
+        r.next.iter().for_each(|q| main.push_str(&format!("<button name=\"said\" value=\"{0}\">{0}</button>", escape(q))));
+        main.push_str("</form>");
+    }
     let quick: &[&str] = if !talk.lines.is_empty() && talk.about.is_empty() {
         &[]
     } else if talk.about.is_empty() {
@@ -240,8 +277,109 @@ fn sheet(talk: &Talk, french: bool, voice: bool, administers: bool) -> Response 
     r
 }
 
+type Say<'a> = &'a dyn Fn(&'static str, &'static str) -> &'static str;
+
+/// What it looked at, in words.
+fn did(looked: usize, opened: usize, french: bool) -> String {
+    let many = |n: usize, one: &str, more: &str| format!("{n} {}", if n < 2 { one } else { more });
+    let (a, b) = if french {
+        (many(looked, "recherche", "recherches"), many(opened, "message lu", "messages lus"))
+    } else {
+        (format!("{looked} search{}", if looked == 1 { "" } else { "es" }), format!("{opened} message{} read", if opened == 1 { "" } else { "s" }))
+    };
+    match (looked, opened) {
+        (_, 0) => a,
+        (0, _) => b,
+        _ => format!("{a} · {b}"),
+    }
+}
+
+/// An answer: its words, with each message it speaks of a touch away, and what can be done to it.
+fn answer(r: &Reply, talk: &Talk, last: bool, say: Say) -> String {
+    let told = |n: usize| n.checked_sub(1).and_then(|n| talk.told.get(n));
+    let mut out = format!("<div{}>", if last { " id=\"last\"" } else { "" });
+    for piece in marks(&r.text) {
+        match piece {
+            Piece::Words(t) => out.push_str(&escape(t)),
+            // (No words in the link: the answer is read aloud too.)
+            Piece::Marks(all) => all.iter().filter_map(|n| told(*n)).for_each(|t| {
+                let title = escape(&format!("{} {} · {}", say("Ouvrir :", "Open:"), t.who, t.subject));
+                out.push_str(&format!("<a class=\"mark\" href=\"/m/e/{}\" title=\"{title}\" aria-label=\"{title}\">{}</a>", t.id, icon("open")));
+            }),
+        }
+    }
+    out.push_str("</div>");
+    let cards: Vec<_> = r.about.iter().filter_map(|n| Some((*n, told(*n)?))).collect();
+    if cards.is_empty() {
+        return out;
+    }
+    out.push_str("<ul class=\"refs\">");
+    for (n, t) in cards {
+        out.push_str(&format!(
+            "<li><a href=\"/m/e/{}\"><b>{}</b><time>{}</time><span>{}</span></a>",
+            t.id,
+            escape(&t.who),
+            escape(&t.when),
+            escape(if t.subject.is_empty() { say("(sans objet)", "(no subject)") } else { &t.subject })
+        ));
+        let done = match t.done.as_deref() {
+            Some("archive") => say("Archivé", "Archived"),
+            Some("trash") => say("Mis à la corbeille", "Deleted"),
+            Some("flag") => say("Suivi", "Flagged"),
+            Some(_) => say("Marqué comme lu", "Marked as read"),
+            None => "",
+        };
+        // (Only the last answer has buttons: those before are what was said.)
+        if !done.is_empty() {
+            out.push_str(&format!("<p class=\"did\">{}{done}</p>", icon("check")));
+        } else if last {
+            let ask = escape(&format!("{} {} : « {} »", say("Prépare une réponse à", "Draft an answer to"), t.who, t.subject));
+            out.push_str(&format!(
+                "<div class=\"ribbon\"><form method=\"post\" action=\"/m/ask\"><input type=\"hidden\" name=\"n\" value=\"{n}\"><button name=\"said\" value=\"{ask}\">{}</button></form>\
+                 <form method=\"post\" action=\"/m/ask/touch\"><input type=\"hidden\" name=\"n\" value=\"{n}\"><button name=\"what\" value=\"archive\">{}</button>\
+                 <button name=\"what\" value=\"read\">{}</button><button name=\"what\" value=\"flag\">{}</button></form></div>",
+                cmd("reply", say("Répondre", "Reply")),
+                cmd("archive", say("Archiver", "Archive")),
+                cmd("read", say("Lu", "Read")),
+                cmd("flag", say("Suivre", "Flag")),
+            ));
+        }
+        out.push_str("</li>");
+    }
+    out.push_str("</ul>");
+    out
+}
+
+/// The day and the hours of an event, as people write them.
+fn hours(m: &Meeting, french: bool) -> String {
+    let day = |d: mailcraft_time::Date| if french { format!("{:02}/{:02}/{}", d.day, d.month, d.year) } else { d.iso() };
+    let time = |t: mailcraft_time::DateTime| format!("{:02}:{:02}", t.hour, t.minute);
+    match (m.whole_day, m.start.date == m.end.date) {
+        (true, true) => day(m.start.date),
+        (true, false) => format!("{} – {}", day(m.start.date), day(m.end.date)),
+        (false, true) => format!("{} · {} – {}", day(m.start.date), time(m.start), time(m.end)),
+        (false, false) => format!("{} {} – {} {}", day(m.start.date), time(m.start), day(m.end.date), time(m.end)),
+    }
+}
+
+/// Google Calendar's page with the event filled in. It goes there when it is touched, not before.
+fn google(m: &Meeting) -> String {
+    let day = |d: mailcraft_time::Date| d.iso().replace('-', "");
+    let time = |t: mailcraft_time::DateTime| format!("{}T{:02}{:02}00", day(t.date), t.hour, t.minute);
+    let dates =
+        if m.whole_day { format!("{}/{}", day(m.start.date), day(m.end.date.add_days(1))) } else { format!("{}/{}", time(m.start), time(m.end)) };
+    let notes: String = m.notes.chars().take(800).collect();
+    format!(
+        "https://calendar.google.com/calendar/render?action=TEMPLATE&text={}&dates={dates}&location={}&details={}",
+        encode(&m.title),
+        encode(&m.place),
+        encode(&notes)
+    )
+}
+
 /// What the assistant offers, and the button that agrees.
-fn card(n: usize, offer: &Offer, say: &dyn Fn(&'static str, &'static str) -> &'static str) -> String {
+fn card(n: usize, offer: &Offer, talk: &Talk, french: bool) -> String {
+    let say = |fr: &'static str, en: &'static str| if french { fr } else { en };
     match offer {
         Offer::Change { what, ids, to, subjects, done } => {
             let place = to.as_ref().map(|(_, name)| escape(name)).unwrap_or_default();
@@ -270,6 +408,21 @@ fn card(n: usize, offer: &Offer, say: &dyn Fn(&'static str, &'static str) -> &'s
             }
             out.push_str("</div>");
             out
+        }
+        Offer::Meet(m, from) => {
+            let place = if m.place.is_empty() { String::new() } else { format!("<br>{}", escape(&m.place)) };
+            let notes = if m.notes.trim().is_empty() { String::new() } else { format!("<p>{}</p>", escape(&m.notes)) };
+            let from = from.and_then(|n| talk.told.get(n.checked_sub(1)?));
+            let from = from.map(|t| format!("<a href=\"/m/e/{}\">{}</a>", t.id, say("Voir le mail", "See the message"))).unwrap_or_default();
+            format!(
+                "<div class=\"card\"><b>{}{}</b><br>{}{place}{notes}<div class=\"act\"><a class=\"go\" href=\"/m/ask/event/{n}.ics\">{}</a>\
+                 <a href=\"{}\" target=\"_blank\" rel=\"noopener noreferrer\">Google Agenda</a>{from}</div></div>",
+                icon("calendar"),
+                escape(&m.title),
+                hours(m, french),
+                say("Ajouter à mon agenda", "Add to my calendar"),
+                escape(&google(m)),
+            )
         }
         Offer::Write { to, subject, text, how, .. } => {
             let head = if how.is_empty() { format!("{} · {}", escape(to), escape(subject)) } else { say("Réponse", "Answer").to_string() };

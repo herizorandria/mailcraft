@@ -135,6 +135,11 @@ Le bouton **Assistant** apparaît alors sur chaque liste et sur chaque message, 
 en haut à droite de la fenêtre : il ouvre l'assistant dans un onglet, à propos du message choisi. On écrit sa demande, ou on touche **Parler** : « résume mes mails non lus »,
 « archive les newsletters », « réponds à Vola que c'est d'accord ». **Écouter** lit la réponse.
 
+- Chaque mail cité a son lien et sa fiche, avec **Répondre** (l'assistant prépare le texte), **Archiver**, **Lu** et
+  **Suivre**. Sous la réponse, il propose ce que vous pourriez demander ensuite.
+- Un rendez-vous ou une échéance lus dans un mail s'ajoutent à l'agenda : **Ajouter à mon agenda** donne un fichier
+  `.ics`, que le téléphone, Outlook ou MailCraft ouvrent ; **Google Agenda** ouvre la page déjà remplie. L'assistant ne
+  lit pas votre agenda : ce serveur n'en a pas.
 - Il lit et il propose. Classer, archiver ou mettre à la corbeille se fait quand on touche
   **Appliquer** ; un mail part quand on l'a relu et qu'on touche **Envoyer**.
 - Chacun accepte d'abord, sur son téléphone, que ses demandes et les mails nécessaires aillent chez le

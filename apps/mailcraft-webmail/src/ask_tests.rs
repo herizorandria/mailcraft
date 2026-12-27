@@ -184,3 +184,103 @@ fn a_request_cut_short_by_the_mail_server_leaves_nothing_behind() {
     assert_eq!(a.ask(&s, &mut talk, Said::Words("Bonjour".into()), 1, true), Err(Trouble::Down));
     assert_eq!(talk.history.len(), 2, "{:?}", talk.history);
 }
+
+#[test]
+fn an_answer_is_cut_at_its_marks_and_nothing_else() {
+    let of = |t: &str| {
+        let all = marks(t);
+        let numbers: Vec<usize> = all.iter().filter_map(|p| if let Piece::Marks(n) = p { Some(n.clone()) } else { None }).flatten().collect();
+        let words: String = all.iter().filter_map(|p| if let Piece::Words(w) = p { Some(*w) } else { None }).collect();
+        (words, numbers)
+    };
+    assert_eq!(of("Rado [#1] et Vola [#2, #3]."), ("Rado  et Vola .".into(), vec![1, 2, 3]));
+    for same in ["", "[#", "[#]", "[#x]", "[1]", "é[#é]", "[#99999999999999999999999]", "a [# b"] {
+        assert_eq!(of(same), (same.to_string(), vec![]), "{same}");
+    }
+    assert_eq!(of("[#x] [#4]"), ("[#x] ".into(), vec![4]));
+
+    let r = taken_apart("Rado attend [#2].\nVola aussi [#1] [#2] [#9] [#0].\nNEXT: Réponds à Rado | « Archive tout » || trois | quatre", 3);
+    assert_eq!((r.about, r.next), (vec![2, 1], vec!["Réponds à Rado".to_string(), "Archive tout".into(), "trois".into()]));
+    assert!(r.text.ends_with("[#0].") && !r.text.contains("NEXT"));
+    let r = taken_apart("next: x\n1\n2\n3\n4", 0);
+    assert!(r.next.is_empty() && r.text.starts_with("next:"), "words of the answer, not its end");
+}
+
+#[test]
+fn an_event_is_a_file_any_calendar_reads() {
+    let mut t = Talk::default();
+    t.number("e1");
+    for bad in [json!({}), json!({"title": "x"}), json!({"title": "x", "start": "mardi"}), json!({"title": "x", "start": "2026-02-30T10:00"})] {
+        assert!(event(&mut t, &bad).is_err(), "{bad}");
+    }
+    let title = "Réunion; budget, \\ équipe\r\nBEGIN:VALARM ".to_string() + &"é".repeat(80);
+    event(&mut t, &json!({"title": title, "start": "2026-12-31T23:30", "end": "2026-12-30T10:00", "notes": "a\nb", "from": 1})).unwrap();
+    let Some(Offer::Meet(m, Some(1))) = t.offers.first() else { panic!("{:?}", t.offers) };
+    let file = calendar_file(m, "x");
+    assert!(file.contains("DTSTART:20261231T233000\r\nDTEND:20270101T003000\r\n"), "an end before the start is an hour later: {file}");
+    assert!(file.lines().all(|l| l.len() <= 75) && file.matches("BEGIN:VALARM").count() == 1 && !file.contains("\nBEGIN:VALARM"), "{file}");
+    let whole = file.replace("\r\n ", "");
+    assert!(whole.contains("SUMMARY:Réunion\\; budget\\, \\\\ équipe BEGIN:VALARM éé") && whole.contains("DESCRIPTION:a\\nb"), "{whole}");
+    event(&mut t, &json!({"title": "Congés", "start": "2026-12-28", "end": "2026-12-30"})).unwrap();
+    let Some(Offer::Meet(m, None)) = t.offers.get(1) else { panic!() };
+    assert!(calendar_file(m, "x").contains("DTSTART;VALUE=DATE:20261228\r\nDTEND;VALUE=DATE:20261231\r\n"));
+}
+
+/// An answer leads to its messages, and a touch does something to one of them.
+#[test]
+#[ignore = "wants an IMAP and an SMTP server on this machine"]
+fn an_answer_leads_to_its_messages_and_acts_on_them() {
+    let port = |name: &str| std::env::var(name).unwrap().parse().unwrap();
+    let played = Played::default();
+    let g = gateway(port("MAILCRAFT_TEST_IMAP"), port("MAILCRAFT_TEST_SMTP"), &played);
+    let r = g.handle(&ask("POST", "/sign-in", &[HERE], b"email=vola%40example.org&password=secret-2"));
+    let mut cookie = header(&r, "set-cookie").unwrap().split(';').next().unwrap().to_string();
+    let get = |cookie: &str, path: &str| g.handle(&ask("GET", path, &[("cookie", cookie), ("accept-language", "fr")], b""));
+    let post = |cookie: &str, path: &str, body: &[u8]| g.handle(&ask("POST", path, &[HERE, ("cookie", cookie), ("accept-language", "fr")], body));
+    let text = |r: &Response| String::from_utf8_lossy(&r.body).into_owned();
+    let yes = post(&cookie, "/m/ask/agree", b"");
+    cookie = format!("{cookie}; {}", header(&yes, "set-cookie").unwrap().split(';').next().unwrap());
+
+    let subject = format!("Point {}", mailcraft_time::now());
+    let field = |n: &str, v: &str| format!("--X\r\nContent-Disposition: form-data; name=\"{n}\"\r\n\r\n{v}\r\n");
+    let form = format!("{}{}{}--X--\r\n", field("to", "vola@example.org"), field("subject", &subject), field("text", "Mardi 15 h ?"));
+    g.handle(&ask("POST", "/m/send", &[HERE, ("content-type", "multipart/form-data; boundary=X"), ("cookie", &cookie)], form.as_bytes()));
+    for _ in 0..40 {
+        if text(&get(&cookie, "/m/")).contains(&subject) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    lock(&played.0).0 = vec![
+        calls("look_for", json!({"words": subject})),
+        calls("read", json!({"n": 1})),
+        calls("event", json!({"title": "Point", "start": "2026-12-29T15:00", "from": 1})),
+        says("Vola propose mardi [#1] [#7].\nNEXT: Accepte <b> | Archive-le"),
+    ];
+    post(&cookie, "/m/ask", b"said=Quoi+de+neuf");
+    let page = text(&get(&cookie, "/m/ask"));
+    let id = page.split("class=\"mark\" href=\"/m/e/").nth(1).unwrap().split('"').next().unwrap().to_string();
+    assert!(page.contains("1 recherche · 1 message lu") && page.contains("value=\"Accepte &lt;b&gt;\"") && !page.contains("[#"), "{page}");
+    assert!(page.contains("29/12/2026 · 15:00 – 16:00") && page.contains(&format!("href=\"/m/e/{id}\"")), "{page}");
+    assert!(text(&get(&cookie, &format!("/m/e/{id}"))).contains(&subject));
+    let file = get(&cookie, "/m/ask/event/0.ics");
+    assert!(header(&file, "content-type").unwrap().starts_with("text/calendar") && text(&file).contains("DTSTART:20261229T150000"));
+    assert_eq!(get(&cookie, "/m/ask/event/9.ics").status, 303);
+
+    // Another site's form, a number nobody told, something it can't do: nothing happens.
+    assert_eq!(g.handle(&ask("POST", "/m/ask/touch", &[("cookie", &cookie)], b"n=1&what=archive")).status, 403);
+    for body in [&b"n=7&what=archive"[..], b"n=0&what=read", b"n=1&what=gone", b"what=read"] {
+        post(&cookie, "/m/ask/touch", body);
+    }
+    assert!(text(&get(&cookie, "/m/")).contains(&subject));
+    post(&cookie, "/m/ask/touch", b"n=1&what=archive");
+    assert!(!text(&get(&cookie, "/m/")).contains(&subject));
+    // The link goes on to where it went, and the model hears of it.
+    let page = text(&get(&cookie, "/m/ask"));
+    let new = page.split("class=\"mark\" href=\"/m/e/").nth(1).unwrap().split('"').next().unwrap().to_string();
+    assert!(new != id && page.contains("Archivé") && text(&get(&cookie, &format!("/m/e/{new}"))).contains(&subject), "{page}");
+    lock(&played.0).0 = vec![says("D'accord.")];
+    post(&cookie, "/m/ask", b"said=Pr%C3%A9pare+une+r%C3%A9ponse&n=1");
+    let sent = lock(&played.0).1.last().unwrap().clone();
+    assert!(sent.contains("did this to message 1") && sent.contains("[#1]"), "{sent}");
+}

@@ -110,6 +110,25 @@ iframe.sign{width:100%;height:12rem;border:1px solid var(--line);border-radius:4
 .card p{white-space:pre-wrap;margin:.4rem 0}\
 .card ul{margin:.4rem 0;color:var(--dim);font-size:.9rem}\
 .card a.go{display:inline-flex;align-items:center;min-height:40px;margin-top:.4rem;padding:0 .9rem;border-radius:4px;text-decoration:none}\
+.did{display:flex;align-items:center;gap:.4rem;margin:.6rem 0;color:var(--dim);font-size:.85rem}\
+.did svg.i{width:15px;height:15px;stroke:var(--dim)}\
+a.mark{display:inline-flex;vertical-align:-.3em;margin:0 .15em;padding:.1rem .3rem;border-radius:4px;background:var(--soft)}\
+a.mark:hover{background:var(--hover)}\
+a.mark svg.i{width:17px;height:17px}\
+.refs{margin:0 0 .75rem;border:1px solid var(--line);border-radius:8px;overflow:clip}\
+.refs li{border-bottom:1px solid var(--line)}\
+.refs li:last-child{border-bottom:0}\
+.refs li>a{display:grid;grid-template-columns:1fr auto;gap:0 .6rem;padding:.5rem .8rem .2rem;border:0}\
+.refs li>a b{font-weight:600;color:var(--link)}\
+.refs li>a time{font-size:.85rem}\
+.refs li>a span{grid-column:1/-1;font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\
+.refs .ribbon{display:flex;flex-wrap:wrap;margin:0;padding:0 .3rem .3rem;border:0;background:none}\
+.refs .ribbon button{flex-direction:row;gap:.35rem;min-height:36px;padding:0 .5rem;font-size:.85rem}\
+.refs .ribbon svg.i{width:17px;height:17px}\
+.refs .did{margin:0;padding:.2rem .8rem .5rem}\
+.card b svg.i{vertical-align:-.3em;margin-right:.4rem}\
+.card .act{padding:.6rem 0 0}\
+.card .act a.go{margin:0;color:var(--on);border-color:var(--accent)}\
 .quick{display:flex;flex-wrap:wrap;gap:.5rem;padding:.75rem 1rem}\
 .quick button{white-space:normal;text-align:left}\
 .askbar{padding:.75rem 1rem;border-top:1px solid var(--line);background:var(--panel)}\
@@ -167,6 +186,11 @@ pub fn icon(name: &str) -> String {
         "attach" => "<path d='m13 6-6 6a1.8 1.8 0 0 0 2.6 2.6l6.4-6.4a3.3 3.3 0 0 0-4.7-4.7L4.7 10a4.8 4.8 0 0 0 6.8 6.8L16 12.3'/>",
         "send" => "<path d='M2.5 3.5 17.5 10l-15 6.5 3-6.5zM5.5 10H11'/>",
         "mic" => "<rect x='7.5' y='2.5' width='5' height='9' rx='2.5'/><path d='M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5M7.5 17.5h5'/>",
+        "open" => {
+            "<path d='M11 15.5H3.5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h13a1 1 0 0 1 1 1V9M2.5 5.5 10 11l7.5-5.5'/><path class='a' d='M12.5 13.5h5M15 11l2.5 2.5L15 16'/>"
+        }
+        "check" => "<path class='a' d='m4 10.5 4 4 8-9'/>",
+        "calendar" => "<path d='M2.5 4.5h15v12h-15zM2.5 8h15M6.5 2.5v3M13.5 2.5v3'/><path class='a' d='M6 11h2M9 11h2M12 11h2M6 14h2M9 14h2'/>",
         "speaker" => "<path d='M3 7.5h3L10 4v12l-4-3.5H3z'/><path class='a' d='M12.5 7.5a4 4 0 0 1 0 5M14.5 5.5a7 7 0 0 1 0 9'/>",
         _ => "",
     };
