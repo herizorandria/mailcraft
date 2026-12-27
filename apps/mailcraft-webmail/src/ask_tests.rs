@@ -51,6 +51,9 @@ fn settings_that_would_send_mail_in_the_open_are_refused() {
         (r#"{"base": "http://127.0.0.1:11434/v1", "model": "m"}"#, true),
         (r#"{"base": "http://ai.example/v1", "model": "m"}"#, false),
         (r#"{"base": "https://ai.example/v1", "model": "m"}"#, false),
+        (r#"{"base": "http://127.0.0.1:11434/v1"}"#, false),
+        (r#"{"model": "m"}"#, false),
+        (r#"{"base": " ", "model": "m"}"#, false),
         ("nonsense", false),
     ] {
         std::fs::write(&file, settings).unwrap();
@@ -162,13 +165,14 @@ fn it_reads_and_proposes_and_only_the_person_changes_anything() {
     assert!(!text(&get(&cookie, "/m/ask")).contains("Quoi de neuf"));
 }
 
-/// `packaging/hestia/assistant.sh` writes the settings: the providers are those of the desktop app.
+/// `packaging/hestia/assistant.sh` asks for everything: it has no address and no model of ours.
 #[test]
-fn the_script_of_the_server_knows_the_same_providers() {
+fn the_script_of_the_server_fills_nothing_in() {
     let script = include_str!("../../../packaging/hestia/assistant.sh");
     for p in mailcraft_assistant::config::PRESETS.iter().filter(|p| !p.keys_page.is_empty()) {
-        let voice = if p.voice_model.is_empty() { "\"\"" } else { p.voice_model };
-        assert!(script.contains(&format!("base={} model={} voice={voice} ;;", p.base, p.model)) && script.contains(p.keys_page), "{}", p.name);
+        for fixed in [p.base, p.model, p.voice_model, p.keys_page] {
+            assert!(fixed.is_empty() || !script.contains(fixed), "{fixed}");
+        }
     }
 }
 

@@ -608,7 +608,16 @@ impl Assistant {
     /// The settings in `file`, with the key systemd hands over.
     pub fn load(file: &Path) -> Result<Assistant, String> {
         let text = std::fs::read(file).map_err(|e| format!("can't read {}: {e}", file.display()))?;
-        let config: Config = serde_json::from_slice(&text).map_err(|e| format!("{}: {e}", file.display()))?;
+        let told: Value = serde_json::from_slice(&text).map_err(|e| format!("{}: {e}", file.display()))?;
+        // (Said there, and never filled in from a list of ours.)
+        for name in ["base", "model"] {
+            if told[name].as_str().is_none_or(|v| v.trim().is_empty()) {
+                return Err(format!("{}: `{name}` is missing (packaging/hestia/assistant.sh sets it)", file.display()));
+            }
+        }
+        let voice = told["voiceModel"].as_str().unwrap_or_default().to_string();
+        let config: Config = serde_json::from_value(told).map_err(|e| format!("{}: {e}", file.display()))?;
+        let config = Config { voice_model: voice, ..config };
         if !config.is_safe() {
             return Err("the assistant's address must be https://, or http:// on this machine".into());
         }

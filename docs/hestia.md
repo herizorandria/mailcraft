@@ -116,8 +116,14 @@ Facultatif, et arrêté tant que vous ne l'allumez pas. En root, sur le serveur 
 /opt/mailcraft-webmail/assistant.sh
 ```
 
-Le script demande le fournisseur (Groq, Google Gemini, OpenAI, ou **Autre** : l'URL et le modèle de tout
-serveur compatible OpenAI) et votre clé, qui ne s'affiche pas.
+Rien n'est choisi d'avance. Le script demande :
+
+1. **l'URL** de l'API, celle de tout service compatible OpenAI (ou `http://127.0.0.1…` pour un modèle sur le serveur) ;
+2. **votre clé**, qui ne s'affiche pas ;
+3. **le modèle**, à prendre dans la liste que le service donne à l'instant, ou à écrire ;
+4. le modèle de transcription pour la voix, ou `-`.
+
+Il fait un essai avant d'enregistrer. Relancé, il propose les valeurs actuelles : Entrée les garde.
 Il faut systemd 247 ou plus récent (Debian 11, Ubuntu 22.04). `assistant.sh off` l'arrête et efface la clé.
 
 Le bouton **Assistant** apparaît alors sur chaque liste et sur chaque message, et, dans la version complète,
