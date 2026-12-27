@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 use crate::api::{ACCOUNT, Done, Fault, Work};
 use crate::ask::Assistant;
 use crate::gateway::{Request, Response, form};
+use crate::hints::At;
 use crate::imap::{Trouble, folder_id};
 use crate::pages::escape;
 use crate::phone_pages::{STYLE, body, cmd, encode, icon, page, picture, plain};
@@ -27,8 +28,7 @@ const MOST_FILES: usize = 20;
 /// The most of what a reply quotes (characters).
 const MOST_QUOTED: usize = 50_000;
 
-const CSP: &str =
-    "default-src 'none'; style-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const CSP: &str = "default-src 'none'; style-src 'self'; img-src 'self'; manifest-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 /// What is given to anybody: the look, the name and the icons.
 pub fn open_file(path: &str) -> Option<Response> {
@@ -71,6 +71,21 @@ impl From<Trouble> for No {
 
 pub type Made = Result<Response, No>;
 
+/// What a page beside mail knows of the assistant ([`crate::ask_pages::near`]).
+#[derive(Clone, Debug, Default)]
+pub struct Near {
+    /// This person agreed that mail goes to the provider.
+    pub agreed: bool,
+    /// They want each message they open looked at.
+    pub auto: bool,
+    /// The conversation is open beside the page, where there is room.
+    pub panel: bool,
+    /// This page is itself in that place.
+    pub framed: bool,
+    /// Why the last hint asked for didn't come.
+    pub trouble: String,
+}
+
 pub struct Phone<'a> {
     pub w: Work<'a>,
     pub french: bool,
@@ -79,6 +94,7 @@ pub struct Phone<'a> {
     pub signatures: Option<&'a Signatures>,
     /// The light version, which a computer gets as well.
     pub light: bool,
+    pub near: Near,
 }
 
 /// What this server offers beside the mail.
@@ -106,8 +122,15 @@ pub fn handle(r: &Request, s: &Session, smtp: u16, french: bool, has: &Has) -> R
             None => Response::to("/m/"),
         };
     }
+    let near = has.assistant.map(|a| crate::ask_pages::near(a, r, s)).unwrap_or_default();
+    if let Some(a) = has.assistant.filter(|_| r.method == "POST" && r.path == "/m/send")
+        && let Some(page) = crate::hints::help(a, r, s, smtp, french, has, &near)
+    {
+        return page;
+    }
     let mut desk = lock(&s.desk);
-    let mut p = Phone { w: Work::new(&mut desk, s, smtp), french, helped: has.assistant.is_some(), signatures: has.signatures, light: has.light };
+    let mut p =
+        Phone { w: Work::new(&mut desk, s, smtp), french, helped: has.assistant.is_some(), signatures: has.signatures, light: has.light, near };
     let sorry = |status, fr: &'static str, en: &'static str| {
         let text = if french { fr } else { en };
         let main = format!(
@@ -197,7 +220,7 @@ pub fn patch(what: &str, to: Option<&str>) -> Option<Value> {
 }
 
 /// The line that says who wrote what is quoted under it, in a draft of ours.
-fn quote_line(text: &str) -> Option<&str> {
+pub fn quote_line(text: &str) -> Option<&str> {
     let says_who = |l: &str| l.trim_end().ends_with(':') && (l.contains(" a écrit") || l.contains(" wrote"));
     text.lines().zip(text.lines().skip(1)).find(|(l, next)| says_who(l) && next.starts_with('>')).map(|(l, _)| l)
 }
@@ -384,7 +407,7 @@ impl Phone<'_> {
         }
         let to = |page: usize, unread: bool, more: &str| {
             let q = if words.is_empty() { String::new() } else { format!("&q={}", encode(&words)) };
-            escape(&format!("/m/f/{id}?p={page}{q}{}{more}", if unread { "&u=1" } else { "" }))
+            escape(&format!("/m/f/{id}?p={page}{q}{}{}{more}", if unread { "&u=1" } else { "" }, if self.near.panel { "&ai=1" } else { "" }))
         };
         let picking = !pick.is_empty() && !rows.is_empty();
         if picking {
@@ -397,7 +420,7 @@ impl Phone<'_> {
         } else {
             main.push_str(&format!("<nav class=\"ribbon\"><a href=\"/m/new\">{}</a>", cmd("new", self.say("Nouveau message", "New message"))));
             if self.helped {
-                main.push_str(&format!("<a href=\"/m/ask?about=\">{}</a>", cmd("assistant", "Assistant")));
+                main.push_str(&self.assistant_links("/m/ask?about=", &to(n, unread, ""), &to(n, unread, "&ai=1")));
             }
             if !rows.is_empty() {
                 main.push_str(&format!("<a href=\"{}\">{}</a>", to(n, unread, "&pick=1"), cmd("select", self.say("Sélectionner", "Select"))));
@@ -411,6 +434,21 @@ impl Phone<'_> {
                 if words.is_empty() { " autofocus" } else { "" },
                 self.say("Chercher", "Search"),
                 find = self.say("Chercher dans ce dossier", "Search this folder"),
+            ));
+        }
+        // A question about the mail, where the mail is.
+        if self.helped && !picking && !self.near.panel && here.role == "inbox" && words.is_empty() && n == 0 {
+            let ask = self.say("Demandez à l'assistant : « qui attend une réponse ? »", "Ask the assistant: \"who is waiting for an answer?\"");
+            let quick = |q: &str| format!("<button name=\"said\" value=\"{q}\" formnovalidate>{q}</button>");
+            main.push_str(&format!(
+                "<form class=\"askin\" method=\"post\" action=\"/m/ask\">{}<input name=\"said\" required maxlength=\"1000\" autocomplete=\"off\" aria-label=\"{}\" placeholder=\"{}\"><button class=\"go\">{}</button></form><form class=\"askin more\" method=\"post\" action=\"/m/ask\">{}{}{}</form>",
+                icon("assistant"),
+                escape(ask),
+                escape(ask),
+                self.say("Demander", "Ask"),
+                quick(self.say("Résume mes mails non lus", "Sum up my unread mail")),
+                quick(self.say("Qu&#39;est-ce qui est urgent ?", "What is urgent?")),
+                quick(self.say("Qui attend une réponse de moi ?", "Who is waiting for my answer?")),
             ));
         }
         main.push_str("<section class=\"sheet\">");
@@ -437,7 +475,7 @@ impl Phone<'_> {
                 let on = if pick == "all" { " checked" } else { "" };
                 (format!("<label class=\"pick\"><input type=\"checkbox\" name=\"id\" value=\"{}\"{on}><div>", row.id), "</div></label>")
             } else {
-                (format!("<a href=\"/m/e/{}\">", row.id), "</a>")
+                (format!("<a href=\"/m/e/{}{}\">", row.id, self.keep()), "</a>")
             };
             main.push_str(&format!(
                 "<li{class}>{open}<div class=\"top\"><{tag}>{}</{tag}>{}{}</div><div class=\"line\"><div class=\"s\">{}</div><time>{}</time></div><div class=\"p\">{}</div>{close}</li>",
@@ -477,6 +515,7 @@ impl Phone<'_> {
             String::new()
         };
         main.push_str(&format!("</section><nav class=\"pages\">{back}{on}</nav>"));
+        main.push_str(&self.panel(""));
         let count = if here.unread > 0 { format!(" ({})", here.unread) } else { String::new() };
         let bar = format!(
             "<a class=\"menu\" href=\"/m/folders\" aria-label=\"{}\">{}</a><h1>{}{count}</h1><a href=\"/m/f/{id}?find=1\" aria-label=\"{}\">{}</a><a href=\"/m/f/{id}\" aria-label=\"{}\">{}</a>",
@@ -489,6 +528,27 @@ impl Phone<'_> {
             icon("sync"),
         );
         Ok(shown(200, page(self.french, &format!("{}{count}", here.name), &bar, &main)))
+    }
+
+    /// What keeps the panel of the assistant open on the next page.
+    fn keep(&self) -> &'static str {
+        if self.near.panel { "?ai=1" } else { "" }
+    }
+
+    /// The assistant in the ribbon: a page of its own where there is little room, and beside the
+    /// mail, opened and closed, where there is more.
+    fn assistant_links(&self, page: &str, without: &str, with: &str) -> String {
+        let words = cmd("assistant", "Assistant");
+        let (to, on) = if self.near.panel { (without, " aria-current=\"true\"") } else { (with, "") };
+        format!("<a class=\"small\" href=\"{page}\">{words}</a><a class=\"large\" href=\"{to}\"{on}>{words}</a>")
+    }
+
+    /// The conversation beside the page, about message `id` when there is one.
+    fn panel(&self, id: &str) -> String {
+        if !self.near.panel || !self.helped {
+            return String::new();
+        }
+        format!("<iframe class=\"panel\" title=\"Assistant\" loading=\"lazy\" allow=\"microphone\" src=\"/m/ask?about={id}\"></iframe>")
     }
 
     /// What was done to `n` messages at once.
@@ -649,7 +709,7 @@ impl Phone<'_> {
             let on = if f.id == here { " aria-current=\"true\"" } else { "" };
             let count = if f.unread > 0 { format!("<b class=\"n\">{}</b>", f.unread) } else { String::new() };
             let under = if f.under { " class=\"under\"" } else { "" };
-            out.push_str(&format!("<a{under} href=\"/m/f/{}\"{on}><span>{}</span>{count}</a>", f.id, escape(&f.name)));
+            out.push_str(&format!("<a{under} href=\"/m/f/{}{}\"{on}><span>{}</span>{count}</a>", f.id, self.keep(), escape(&f.name)));
         }
         if self.signatures.is_some() {
             out.push_str("<hr><a href=\"/m/signature\"><span>Signature</span></a>");
@@ -729,7 +789,7 @@ impl Phone<'_> {
         }
         main.push_str(&link("forward", "forward", self.say("Transférer", "Forward")));
         if self.helped {
-            main.push_str(&format!("<a href=\"/m/ask?about={id}\">{}</a>", cmd("assistant", "Assistant")));
+            main.push_str(&self.assistant_links(&format!("/m/ask?about={id}"), &format!("/m/e/{id}"), &format!("/m/e/{id}?ai=1")));
         }
         main.push_str(&format!("<hr><form method=\"post\" action=\"/m/e/{id}/do\">"));
         let button = |what: &str, text: &str| format!("<button name=\"what\" value=\"{what}\">{}</button>", cmd(what, text));
@@ -775,13 +835,28 @@ impl Phone<'_> {
             }
             main.push_str("</div>");
         }
+        // (Not of what the owner wrote, nor of what is thought to be junk.)
+        let hinted = self.helped && !matches!(role.as_str(), "drafts" | "sent" | "junk");
+        let hint = lock(&self.w.session.hints).of(id).cloned();
+        let beside = |at: At| if hinted { crate::hints::beside(id, at, hint.as_ref(), &self.near, self.french) } else { String::new() };
+        main.push_str(&beside(At::Top));
         let blocks = match &m.body.html {
             Some(html) => mailcraft_html::parse(html),
             None => plain(&m.body.text),
         };
-        main.push_str(&format!("<article class=\"text\">{}</article></section>", body(id, &blocks, &m.attachments)));
-        let bar =
-            format!("<a href=\"/m/f/{folder}\" aria-label=\"{}\">{}</a><h1>{}</h1>", self.say("Retour", "Back"), icon("back"), escape(&subject));
+        main.push_str(&format!(
+            "<article class=\"text\">{}</article>{}</section>{}",
+            body(id, &blocks, &m.attachments),
+            beside(At::End),
+            self.panel(id)
+        ));
+        let bar = format!(
+            "<a href=\"/m/f/{folder}{}\" aria-label=\"{}\">{}</a><h1>{}</h1>",
+            self.keep(),
+            self.say("Retour", "Back"),
+            icon("back"),
+            escape(&subject)
+        );
         Ok(shown(200, page(self.french, &subject, &bar, &main)))
     }
 
@@ -868,13 +943,23 @@ impl Phone<'_> {
 
     /// The page a message is written on; `no`: why it hasn't gone.
     pub fn writing(&self, about: &str, how: &str, m: &Message, files: &[String], no: Option<&str>) -> Response {
-        let page = self.sheet(about, how, m, files, no.map(|no| (true, no)), true);
+        let page = self.sheet(about, how, m, files, no.map(|no| (true, no)), true, None);
         Response { status: if no.is_some() { 422 } else { 200 }, ..page }
     }
 
     /// The same, with something said above it (`true`: that it went wrong), and with the signature
     /// ticked or not.
-    fn sheet(&self, about: &str, how: &str, m: &Message, files: &[String], said: Option<(bool, &str)>, sign: bool) -> Response {
+    #[allow(clippy::too_many_arguments)]
+    pub fn sheet(
+        &self,
+        about: &str,
+        how: &str,
+        m: &Message,
+        files: &[String],
+        said: Option<(bool, &str)>,
+        sign: bool,
+        before: Option<&str>,
+    ) -> Response {
         let list = |l: &[Address]| {
             escape(
                 &l.iter()
@@ -891,12 +976,14 @@ impl Phone<'_> {
         // (Where the words go is where the writing begins: with an answer, the text.)
         let (first, text) = if m.to.is_empty() { (" autofocus", "") } else { ("", " autofocus") };
         main.push_str(&format!(
-            "<section class=\"sheet\"><form class=\"pad\" method=\"post\" action=\"/m/send\" enctype=\"multipart/form-data\"><input type=\"hidden\" name=\"about\" value=\"{}\"><input type=\"hidden\" name=\"how\" value=\"{}\">\
+            "<form method=\"post\" action=\"/m/send\" enctype=\"multipart/form-data\"><div class=\"ribbon fix\"><button class=\"go\">{}</button><button name=\"save\" value=\"1\" formnovalidate>{}</button></div><section class=\"sheet pad\"><input type=\"hidden\" name=\"about\" value=\"{}\"><input type=\"hidden\" name=\"how\" value=\"{}\">\
              <label>{}<input name=\"to\" value=\"{}\" autocapitalize=\"none\" autocomplete=\"email\" inputmode=\"email\" required{first}></label>\
              <label>Cc<input name=\"cc\" value=\"{}\" autocapitalize=\"none\" inputmode=\"email\"></label>\
              <label>{}<input name=\"bcc\" value=\"{}\" autocapitalize=\"none\" inputmode=\"email\"></label>\
              <label>{}<input name=\"subject\" value=\"{}\" maxlength=\"500\"></label>\
              <label>{}<textarea name=\"text\"{text}>\n{}</textarea></label>",
+            cmd("send", self.say("Envoyer", "Send")),
+            cmd("edit", self.say("Garder en brouillon", "Save as draft")),
             escape(about),
             escape(how),
             self.say("À", "To"),
@@ -909,6 +996,9 @@ impl Phone<'_> {
             self.say("Message", "Message"),
             escape(&m.body.text),
         ));
+        if self.helped {
+            main.push_str(&crate::hints::helper(&self.near, before, self.french));
+        }
         if !files.is_empty() {
             main.push_str(&format!("<div class=\"files\"><a>{}{}</a></div>", icon("attach"), escape(&files.join(", "))));
         }
@@ -923,10 +1013,8 @@ impl Phone<'_> {
             ));
         }
         main.push_str(&format!(
-            "<label>{}<input type=\"file\" name=\"file\" multiple></label><div class=\"askrow\"><button class=\"go\">{}</button><button name=\"save\" value=\"1\" formnovalidate>{}</button></div></form></section>",
+            "<label>{}<input type=\"file\" name=\"file\" multiple></label></section></form>",
             self.say("Pièces jointes", "Attachments"),
-            cmd("send", self.say("Envoyer", "Send")),
-            self.say("Garder en brouillon", "Save as draft"),
         ));
         let title = match how {
             "" => self.say("Nouveau message", "New message"),
@@ -956,7 +1044,7 @@ impl Phone<'_> {
         // (Written elsewhere with its look, it most likely has its signature too.)
         let note =
             self.say("Ce brouillon a une mise en forme. Ici, seul son texte est gardé.", "This draft has formatting. Only its text is kept here.");
-        Ok(self.sheet(id, "edit", &m, &files, styled.then_some((false, note)), !styled))
+        Ok(self.sheet(id, "edit", &m, &files, styled.then_some((false, note)), !styled, None))
     }
 
     fn signature(&self) -> Option<Signature> {
@@ -1023,7 +1111,7 @@ impl Phone<'_> {
                         "Le brouillon d'origine n'est plus là. Vérifiez qu'il n'est pas déjà parti, et ajoutez de nouveau les pièces jointes.",
                         "The draft is no longer there. Check that it hasn't been sent already, and add the attachments again.",
                     );
-                    return Ok(Response { status: 422, ..self.sheet("", "", &m, &[], Some((true, why)), sign) });
+                    return Ok(Response { status: 422, ..self.sheet("", "", &m, &[], Some((true, why)), sign, None) });
                 }
                 Ok(_) => return Err(No::NotFound),
                 Err(e) => return Err(e),
@@ -1112,7 +1200,7 @@ impl Phone<'_> {
 
     /// Keep `m` in Drafts, on the server, in place of the draft it was: any program goes on with it.
     fn save(&mut self, about: &str, how: &str, m: &Message, carried: &[String], sign: bool) -> Made {
-        let no = |p: &Self, why: &'static str| Ok(Response { status: 422, ..p.sheet(about, how, m, carried, Some((true, why)), sign) });
+        let no = |p: &Self, why: &'static str| Ok(Response { status: 422, ..p.sheet(about, how, m, carried, Some((true, why)), sign, None) });
         let Some(drafts) = self.role("drafts")? else {
             return no(self, self.say("Il n'y a pas de dossier Brouillons.", "There is no Drafts folder."));
         };

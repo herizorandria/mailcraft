@@ -130,6 +130,17 @@ Le bouton **Assistant** apparaît alors sur chaque liste et sur chaque message, 
 en haut à droite de la fenêtre : il ouvre l'assistant dans un onglet, à propos du message choisi. On écrit sa demande, ou on touche **Parler** : « résume mes mails non lus »,
 « archive les newsletters », « réponds à Vola que c'est d'accord ». **Écouter** lit la réponse.
 
+L'assistant est aussi là où on lit et où on écrit, sur les pages légères (`/m/`) :
+
+- **dans un mail**, *Résumer et proposer des réponses* affiche l'essentiel, le rendez-vous s'il y en a un, et
+  jusqu'à trois réponses. En toucher une ouvre la réponse déjà écrite, à relire puis à envoyer. *Le faire à chaque
+  message ouvert* évite de le demander : chaque mail ouvert part alors chez le fournisseur et compte pour une
+  demande. C'est un choix de la personne, pour son navigateur, et il est arrêté au départ ;
+- **en écrivant**, *Aide à la rédaction* rédige à partir de quelques mots, corrige, raccourcit ou rend plus formel.
+  Le texte cité ne change pas, et *Revenir à mon texte* annule ;
+- **dans la boîte de réception**, une barre pour demander directement ;
+- **sur un grand écran**, *Assistant* s'ouvre à droite du courrier.
+
 - Chaque mail cité a son lien et sa fiche, avec **Répondre** (l'assistant prépare le texte), **Archiver**, **Lu** et
   **Suivre**. Sous la réponse, il propose ce que vous pourriez demander ensuite.
 - Un rendez-vous ou une échéance lus dans un mail s'ajoutent à l'agenda : **Ajouter à mon agenda** donne un fichier

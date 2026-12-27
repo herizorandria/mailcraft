@@ -1,0 +1,1 @@
+- MailCraft as webmail: the assistant is where you read and write. A message opened can show what it says in short, its meeting, and up to three answers to read over and send; the page a message is written on helps with the words; the inbox has a place to ask; and on a wide screen the assistant stands beside your mail (docs/hestia.md).

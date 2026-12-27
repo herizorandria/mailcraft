@@ -113,6 +113,14 @@ pub fn own_words(body: &str) -> String {
     lines.get(..end).unwrap_or_default().join("\n").trim().chars().take(EXAMPLE).collect()
 }
 
+/// A text a model wrote to be sent: without the fence or the quotes some put around it.
+pub fn own_words_whole(text: &str) -> String {
+    let t = text.trim();
+    let t = t.strip_prefix("```").and_then(|t| t.split_once('\n')).and_then(|(_, t)| t.trim_end().strip_suffix("```")).unwrap_or(t).trim();
+    let bare = t.strip_prefix('"').and_then(|t| t.strip_suffix('"')).filter(|t| !t.contains('"'));
+    bare.unwrap_or(t).chars().filter(|c| *c == '\n' || !c.is_control()).take(20_000).collect()
+}
+
 /// `my_writing`.
 pub fn writing(window: &mut dyn Backend, args: &Value) -> Result<Value, String> {
     // (An address and nothing else of the search language.)

@@ -1,0 +1,1 @@
+| 2026-12-27 | patch | GATE: no status changes; new forms (`/m/ask/hint`, `/m/ask/auto`, the writing help of `/m/send`) behind the same origin check (CASA-3.1.5); the assistant's own pages may be framed by the gateway's own pages, and by no other site; one cookie more, with the same `__Host-`, `Secure`, `HttpOnly` and `SameSite=Strict` (CASA-2.3.1, CASA-2.3.2) |

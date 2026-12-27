@@ -35,6 +35,9 @@ pub struct Session {
     pub desk: Mutex<Desk>,
     /// What was said with the assistant: in memory, for as long as the session.
     pub talk: Mutex<crate::ask::Talk>,
+    /// What the assistant said of the messages opened, and its turn to say it of another.
+    pub hints: Mutex<crate::hints::Hints>,
+    pub hinting: Mutex<()>,
     since: Instant,
     seen: Mutex<Instant>,
 }
@@ -101,6 +104,8 @@ impl Sessions {
             token: Secret::new(token.as_str()),
             desk: Mutex::new(desk),
             talk: Mutex::default(),
+            hints: Mutex::default(),
+            hinting: Mutex::default(),
             since: now,
             seen: Mutex::new(now),
         };
