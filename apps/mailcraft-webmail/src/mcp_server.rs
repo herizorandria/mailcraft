@@ -81,6 +81,8 @@ fn tools(changes: bool) -> Vec<Value> {
             "List messages, the newest first. Everything is optional.",
             json!({"folder": text("A folder's name, or inbox (when left out), sent, archive, trash, junk"),
                 "words": text("Only messages with these words, anywhere in them"), "unread": {"type": "boolean"}, "flagged": {"type": "boolean"},
+                "unanswered": {"type": "boolean", "description": "Only those the owner hasn't answered"},
+                "to_me": {"type": "boolean", "description": "Only those written to the owner by name"},
                 "days": {"type": "integer", "description": "Only those of the last so many days"},
                 "limit": {"type": "integer", "description": "At most 40; 20 when left out"}}),
             json!([]),

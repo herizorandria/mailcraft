@@ -175,6 +175,8 @@ pub struct Row {
     pub at: i64,
     pub seen: bool,
     pub flagged: bool,
+    /// Marked as answered, by the program it was answered with.
+    pub answered: bool,
     pub files: bool,
 }
 
@@ -650,6 +652,7 @@ impl Phone<'_> {
             at: v["receivedAt"].as_str().and_then(at).unwrap_or(0),
             seen: v["keywords"]["$seen"] == true,
             flagged: v["keywords"]["$flagged"] == true,
+            answered: v["keywords"]["$answered"] == true,
             files: v["hasAttachment"] == true,
         });
         Ok(rows.collect())

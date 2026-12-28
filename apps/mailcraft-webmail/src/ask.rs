@@ -26,7 +26,7 @@ use crate::api::Work;
 use crate::imap::Trouble;
 use crate::mail;
 use crate::mcp_client::{self, Server, Tool};
-use crate::phone::{No, Phone, args, name, patch, words};
+use crate::phone::{No, Phone, Row, args, name, patch, words};
 use crate::sessions::{Session, lock};
 
 /// The most requests of one address in a day, and at once of everybody.
@@ -39,6 +39,9 @@ const MOST_CALLS: usize = 8;
 const MOST_LISTED: usize = 40;
 const MOST_LOOKED: usize = 400;
 const MOST_CHANGED: usize = 100;
+/// The most messages gone through for those unanswered, and sent ones compared with them.
+const MOST_SIFTED: usize = 150;
+const MOST_SENT: usize = 200;
 /// The most of one message the model reads (characters).
 const MOST_READ: usize = 8_000;
 /// The most tools of other services the model is told of.
@@ -57,6 +60,9 @@ briefly, in plain text without Markdown: it is read on a small screen, or aloud.
 and never invent a message, a person or an address.\n\
 - look_for lists messages, each with a number `n`; read gives one whole by its `n`. For a summary, say first what can't wait and why, then who \
 waits for an answer, then how many others there are, in at most ten short lines, naming people, not numbers.\n\
+- `answered` says whether the owner answered a message: it is compared with what they sent. For what still waits for their answer, call look_for with \
+`unanswered` and `to_me`, and leave out newsletters and automatic messages. `owner_wrote_to_them_since` means they wrote to that person later about \
+something else: say so rather than that nothing was answered. When `looked_at_all` is false, say how far back you looked.\n\
 - To file, archive, delete, flag or mark, call propose once with the numbers: the owner sees a card and touches it. Nothing has changed until then: \
 say what you propose, never that it is done. Read or look at the messages first. Deleting puts them in the trash; you can't delete for good.\n\
 - To write or answer, call how_they_write once with the address, then write: it puts a message before the owner, who reads, changes and sends it. \
@@ -306,6 +312,8 @@ fn tools() -> Value {
             json!({"folder": text("A folder's name as NOW lists it, or inbox (when left out), sent, archive, trash, junk"),
                 "words": text("Only messages with these words, anywhere in them"),
                 "unread": {"type": "boolean"}, "flagged": {"type": "boolean"},
+                "unanswered": {"type": "boolean", "description": "Only those the owner hasn't answered"},
+                "to_me": {"type": "boolean", "description": "Only those written to the owner by name, not as a copy or to a list"},
                 "days": {"type": "integer", "description": "Only those of the last so many days"},
                 "limit": {"type": "integer", "description": "At most 40; 20 when left out"}}),
             json!([])
@@ -402,19 +410,98 @@ pub fn look_for(p: &mut Phone, talk: &mut Talk, a: &Value) -> Result<Value, Stri
         .filter(|m| since.as_deref().is_none_or(|s| m["receivedAt"].as_str().is_some_and(|at| at >= s)))
         .map(|m| m["id"].clone())
         .collect();
-    let some: Vec<Value> = fits.iter().take(limit).cloned().collect();
+    // (Whether a message is answered takes a look at what was sent: only for mail that came in.)
+    let came_in = p.role("sent").map_err(sorry)?.is_none_or(|sent| sent != folder);
+    let sift = came_in && (yes("unanswered") || yes("to_me"));
+    let some: Vec<Value> = fits.iter().take(if sift { MOST_SIFTED } else { limit }).cloned().collect();
     let rows = p.rows(&json!(some)).map_err(sorry)?;
-    let list: Vec<Value> = rows
-        .iter()
-        .map(|r| {
-            let n = talk.number(&r.id);
-            talk.know(n, name(&r.about.from), &r.about.subject, p.when(r.at, false));
-            json!({"n": n, "from": name(&r.about.from), "address": r.about.from.email,
-                "to": r.about.to.iter().take(3).map(name).collect::<Vec<_>>(), "subject": first(&r.about.subject, 160), "date": p.when(r.at, true),
-                "unread": !r.seen, "flagged": r.flagged, "files": r.files, "begins": first(&r.preview, 200)})
-        })
+    let sent = if came_in { sent_since(p, rows.iter().map(|r| r.at).min())? } else { Vec::new() };
+    let me = p.w.session.email.clone();
+    let mut list = Vec::new();
+    let mut fitting = 0;
+    for r in &rows {
+        let to_me = r.about.to.iter().any(|a| a.email.eq_ignore_ascii_case(&me));
+        let answer = answer_to(r, &sent);
+        if came_in && ((yes("unanswered") && (r.answered || answer.is_some())) || (yes("to_me") && !to_me)) {
+            continue;
+        }
+        fitting += 1;
+        if list.len() >= limit {
+            continue;
+        }
+        let n = talk.number(&r.id);
+        talk.know(n, name(&r.about.from), &r.about.subject, p.when(r.at, false));
+        let mut one = json!({"n": n, "from": name(&r.about.from), "address": r.about.from.email,
+            "to": r.about.to.iter().take(3).map(name).collect::<Vec<_>>(), "subject": first(&r.about.subject, 160), "date": p.when(r.at, true),
+            "unread": !r.seen, "flagged": r.flagged, "files": r.files, "begins": first(&r.preview, 200)});
+        if came_in {
+            one["to_me"] = json!(to_me);
+            one["answered"] = json!(r.answered || answer.is_some());
+            if let Some(at) = answer {
+                one["answered_on"] = json!(p.when(at, true));
+            } else if let Some(s) = sent.iter().filter(|s| s.at > r.at && s.to.contains(&r.about.from.email.to_lowercase())).max_by_key(|s| s.at) {
+                one["owner_wrote_to_them_since"] = json!(p.when(s.at, true));
+            }
+        }
+        list.push(one);
+    }
+    let found = if sift { fitting } else { fits.len() };
+    let whole = !sift || fits.len() <= MOST_SIFTED;
+    Ok(json!({"folder": called, "found": found, "looked_at_all": whole, "messages": list}))
+}
+
+/// A message the owner sent: what it answers, to whom, about what, and when.
+struct Sent {
+    answers: Vec<String>,
+    to: Vec<String>,
+    subject: String,
+    at: i64,
+}
+
+/// A subject without what answering and forwarding put before it.
+fn bare(subject: &str) -> String {
+    let mut s = subject.trim().to_lowercase();
+    while let Some(rest) = ["re:", "re :", "tr:", "tr :", "fw:", "fwd:", "ref:", "réf:", "aw:"].iter().find_map(|p| s.strip_prefix(p)) {
+        s = rest.trim().to_string();
+    }
+    s
+}
+
+/// What the owner sent since `since`, the newest first.
+fn sent_since(p: &mut Phone, since: Option<i64>) -> Result<Vec<Sent>, String> {
+    let (Some(since), Some(folder)) = (since, p.role("sent").map_err(sorry)?) else { return Ok(Vec::new()) };
+    let sort = json!([{"property": "receivedAt", "isAscending": false}]);
+    let query = args(json!({"filter": {"inMailbox": folder}, "sort": sort, "position": 0, "limit": MOST_SENT}));
+    let found = mail::email_query(&mut p.w, &query).map_err(|e| sorry(e.into()))?;
+    let dates = mail::email_get(&mut p.w, &args(json!({"ids": found["ids"], "properties": ["id", "receivedAt"]}))).map_err(|e| sorry(e.into()))?;
+    let since = mail::utc_date(since);
+    let ids: Vec<Value> = dates["list"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|m| m["receivedAt"].as_str().is_some_and(|at| at >= since.as_str()))
+        .map(|m| m["id"].clone())
         .collect();
-    Ok(json!({"folder": called, "found": fits.len(), "messages": list}))
+    let rows = p.rows(&json!(ids)).map_err(sorry)?;
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            let mut answers = r.about.references;
+            answers.push(r.about.in_reply_to);
+            answers.retain(|a| !a.is_empty());
+            let to = r.about.to.iter().chain(&r.about.cc).map(|a| a.email.to_lowercase()).collect();
+            Sent { answers, to, subject: bare(&r.about.subject), at: r.at }
+        })
+        .collect())
+}
+
+/// When the owner answered `r`: by what their message says it answers, or else by the same
+/// subject written to the same person afterwards.
+fn answer_to(r: &Row, sent: &[Sent]) -> Option<i64> {
+    let (id, from, subject) = (&r.about.message_id, r.about.from.email.to_lowercase(), bare(&r.about.subject));
+    let named = |s: &&Sent| !id.is_empty() && s.answers.contains(id);
+    let alike = |s: &&Sent| s.at > r.at && !subject.is_empty() && s.subject == subject && s.to.contains(&from);
+    sent.iter().find(named).or_else(|| sent.iter().find(alike)).map(|s| s.at)
 }
 
 pub fn read(p: &mut Phone, talk: &mut Talk, a: &Value) -> Result<Value, String> {

@@ -1,0 +1,1 @@
+- MailCraft as webmail: the assistant knows which messages the owner has answered, by what they sent, and can list those that still wait for them.

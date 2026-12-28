@@ -107,6 +107,28 @@ fn a_tool_of_another_service_that_changes_something_waits_for_the_person() {
     assert!(!a.run_agreed(&mut talk, 5));
 }
 
+#[test]
+fn a_message_is_answered_by_what_an_answer_names_or_by_its_subject_and_person() {
+    let row = |id: &str, from: &str, subject: &str, at: i64| {
+        let about = mailcraft_mime::Message {
+            message_id: id.into(),
+            from: mailcraft_mime::Address::new("", from),
+            subject: subject.into(),
+            ..Default::default()
+        };
+        Row { id: String::new(), about, preview: String::new(), at, seen: true, flagged: false, answered: false, files: false }
+    };
+    let sent = [
+        Sent { answers: vec!["a@x".into()], to: vec!["other@example.org".into()], subject: "autre".into(), at: 50 },
+        Sent { answers: vec![], to: vec!["vola@example.org".into()], subject: bare("Re: RE : Devis"), at: 60 },
+    ];
+    assert_eq!(answer_to(&row("a@x", "hery@example.org", "Bonjour", 10), &sent), Some(50));
+    assert_eq!(answer_to(&row("b@x", "Vola@Example.org", "TR: Devis", 10), &sent), Some(60));
+    for no in [row("b@x", "vola@example.org", "Devis", 60), row("b@x", "hery@example.org", "Devis", 10), row("", "vola@example.org", "", 10)] {
+        assert_eq!(answer_to(&no, &sent), None);
+    }
+}
+
 /// As `dovecot_tests`: with a real IMAP and SMTP server of invented people on this machine.
 #[test]
 #[ignore = "wants an IMAP and an SMTP server on this machine"]
