@@ -1,1 +1,1 @@
-- MailCraft as webmail: the light pages open first on a computer too, and *Interface complète* opens the browser app, whose first download says how far it is.
+- MailCraft as webmail: a computer opens the browser app, whose first download says how far it is, and no longer the light pages, which are for phones; a phone keeps the choice of *Interface complète*.

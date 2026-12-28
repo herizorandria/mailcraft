@@ -343,6 +343,7 @@ fn the_first_page_says_how_far_the_program_is() {
         "{}",
         s.index
     );
+    assert!(!s.without_meanwhile().contains("href=\"m/\"") && s.without_meanwhile().contains("mailcraft_part"));
     assert!(!s.index.contains("app_bg.wasm") && s.index.contains("</head>"), "{}", s.index);
     let js = String::from_utf8(s.files["init-1.js"].whole.clone()).unwrap();
     assert!(js.contains("fetch('./app_bg.wasm')") && js.contains("got * 100 / 4)") && js.contains("module_or_path: await arriving()"), "{js}");
@@ -364,4 +365,26 @@ fn the_light_pages_can_come_first_and_lead_to_the_app() {
     assert!(header(&back, "set-cookie").is_some_and(|c| c.starts_with("__Host-mailcraft-whole=;") && c.contains("Max-Age=0")));
     let read = |line: &str| Config::read(line.split_whitespace().map(str::to_string));
     assert!(read("--site x --light-first").is_ok_and(|c| c.light_first && !c.light) && read("--light-first").is_err());
+}
+
+#[test]
+fn a_computer_gets_the_app_and_a_phone_the_light_pages() {
+    let mut g = alone();
+    let cookie = format!("{}={}", "__Host-mailcraft", g.sessions.open("vola@example.org", Secret::new("x"), Desk::new(1)).unwrap());
+    let place = |g: &Gateway, path: &str, agent: &str| {
+        let r = g.handle(&ask("GET", path, &[("cookie", cookie.as_str()), ("user-agent", agent)], b""));
+        (r.status, header(&r, "location").unwrap_or_default().to_string())
+    };
+    let (computer, phone) = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/150.0", "Mozilla/5.0 (Linux; Android 16) Mobile Safari/537.36");
+    let to = |p: &str| (303, p.to_string());
+    for path in ["/m", "/m/", "/m/folders", "/m/new", "/m/f/m1?p=2"] {
+        assert_eq!(place(&g, path, computer), to("/"), "{path}");
+        assert_ne!(place(&g, path, phone), to("/"), "{path}");
+    }
+    assert_eq!(place(&g, "/", computer).0, 200);
+    assert_eq!(place(&g, "/", phone), to("/m/"));
+    // Where they are asked to come first, a computer has them.
+    g.light_first = true;
+    assert_eq!(place(&g, "/", computer), to("/m/"));
+    assert_ne!(place(&g, "/m/", computer), to("/"));
 }

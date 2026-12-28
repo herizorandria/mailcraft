@@ -12,6 +12,7 @@ const MAX_FILE: u64 = 128 << 20;
 const MAX_FILES: usize = 500;
 
 const LOADING: &str = "Loading MailCraft&hellip;";
+const EN_ATTENDANT: &str = "<br><a href=\"m/\" target=\"_blank\">Lire vos mails en attendant</a>";
 const MEANWHILE: &str = "<br><a href=\"m/\" target=\"_blank\">Read your mail meanwhile</a>";
 /// Counts the program as it comes. Its bytes are counted unpacked, as the browser gives them.
 const ARRIVING: &str = "\
@@ -129,6 +130,11 @@ impl Site {
         site
     }
 
+    /// The app's page without its link to the light pages, where there are none.
+    pub fn without_meanwhile(&self) -> String {
+        self.index.replace(MEANWHILE, "").replace(EN_ATTENDANT, "")
+    }
+
     /// Everything in French, whatever the browser's language (`MAILCRAFT_LANGUAGE=fr`): the app
     /// follows `navigator.language`, so its first script says so before the app starts. The
     /// script's address changes with it, for who kept the other one.
@@ -142,7 +148,7 @@ impl Site {
                 "Chargement de MailCraft&hellip;<br>La premi&egrave;re ouverture peut prendre plusieurs minutes sur une connexion lente. \
                  Laissez cet onglet ouvert.",
             )
-            .replace(MEANWHILE, "<br><a href=\"m/\" target=\"_blank\">Lire vos mails en attendant</a>");
+            .replace(MEANWHILE, EN_ATTENDANT);
         let Some(name) = self.files.keys().find(|n| n.starts_with("init-") && n.ends_with(".js")).cloned() else { return };
         let Some(old) = self.files.remove(&name) else { return };
         let mut whole = b"Object.defineProperty(navigator, 'language', { get: () => 'fr-FR' });\n".to_vec();

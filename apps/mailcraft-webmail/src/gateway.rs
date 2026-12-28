@@ -112,7 +112,7 @@ pub struct Gateway {
     imap: u16,
     smtp: u16,
     site: Site,
-    sessions: Sessions,
+    pub(crate) sessions: Sessions,
     /// Another takes its place when an administrator changes the settings.
     assistant: RwLock<Option<Arc<ask::Assistant>>>,
     pub settings: Option<Settings>,
@@ -164,6 +164,11 @@ impl Gateway {
                     // (The icon and the name are asked for without the cookie.)
                     return phone::open_file(path).unwrap_or_else(|| Response::to("/"));
                 };
+                // On a computer the browser app takes the place of the pages that list and write mail. (Those of
+                // the assistant, of its answers' messages, of the settings and of the signature are its own too.)
+                if r.method == "GET" && self.app_only(r) && (["/m", "/m/", "/m/folders", "/m/new"].contains(&path) || path.starts_with("/m/f/")) {
+                    return Response::to("/");
+                }
                 // What changes something comes from a form of this very site's.
                 if r.method != "GET" && !(r.method == "POST" && own_form(r)) {
                     return Response::text(403, "the form must come from this site");
@@ -242,6 +247,11 @@ impl Gateway {
         self.site.french || r.field("accept-language").is_some_and(|l| l.trim_start().to_ascii_lowercase().starts_with("fr"))
     }
 
+    /// Whether this screen gets the browser app and no list of the light pages': a computer, unless they come first.
+    fn app_only(&self, r: &Request) -> bool {
+        !self.light && !self.light_first && !handheld(r)
+    }
+
     fn home(&self, r: &Request) -> Response {
         let signed = r.cookie(COOKIE).and_then(|c| self.sessions.of_cookie(c));
         // The browser app, once asked for, opens by itself in this browser until `/?light` is asked for.
@@ -255,7 +265,7 @@ impl Gateway {
             (Some(s), Some(origin)) => Response::page(
                 200,
                 pages::app(
-                    &self.site.index,
+                    &if self.app_only(r) { self.site.without_meanwhile() } else { self.site.index.clone() },
                     &s.email,
                     s.token.as_str(),
                     &origin,

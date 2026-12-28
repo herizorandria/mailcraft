@@ -143,6 +143,7 @@ fn a_message_goes_with_its_signature_above_what_it_quotes() {
     let f = Folder::new("sent");
     let mut g = Gateway::new(port("MAILCRAFT_TEST_IMAP"), port("MAILCRAFT_TEST_SMTP"), Site { index: "<head></head>".into(), ..Default::default() });
     g.signatures = Some(f.all());
+    g.light_first = true;
     let (here, kind) = (("origin", "https://webmail.example.org"), ("content-type", "multipart/form-data; boundary=XX"));
     let r = g.handle(&ask("POST", "/sign-in", &[here], b"email=vola%40example.org&password=secret-2"));
     let cookie = header(&r, "set-cookie").unwrap().split(';').next().unwrap().to_string();

@@ -21,7 +21,7 @@ Outlook ou un téléphone.
 |---|---|---|
 | Archive | `mailcraft-hestia-light-…` | `mailcraft-hestia-…` |
 | Sur ordinateur | les pages du téléphone, avec les dossiers à gauche | l'application complète, comme le programme de bureau |
-| Première ouverture | quelques dizaines de Ko | les pages légères, puis plusieurs Mo pour « Interface complète » |
+| Première ouverture | quelques dizaines de Ko | plusieurs Mo sur ordinateur, quelques dizaines de Ko sur téléphone |
 | Navigateur | tous les récents, sans WebGPU ni WebGL | WebGPU ou WebGL2 |
 | Mail dans le navigateur | rien n'y est gardé | gardé jusqu'à la déconnexion |
 | Brouillons sur le serveur | partout | sur téléphone |
@@ -87,8 +87,8 @@ HestiaCP et dans Chrome, mais aucun audit de sécurité extérieur n'a été fai
 
 ## Les pages légères : sur un téléphone, et partout avec la version légère
 
-« Interface complète » est retenu dans le navigateur où on l'a choisi : `/` y ouvre ensuite directement la version
-complète. `/?light` revient aux pages légères, et l'adresse `/m/` les ouvre toujours.
+Avec la version complète, un ordinateur ouvre toujours l'application : `/m/` y ramène aussi. Sur un téléphone,
+« Interface complète » est retenu dans le navigateur, et `/?light` revient aux pages légères.
 
 Ouvrez la même adresse, `https://webmail.votredomaine`, sur le téléphone : des pages faites pour lui
 s'affichent, de quelques kilo-octets chacune, sans rien à télécharger d'avance.
