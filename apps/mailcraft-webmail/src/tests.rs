@@ -355,6 +355,13 @@ fn the_light_pages_can_come_first_and_lead_to_the_app() {
     let page = |path: &str| g.handle(&ask("GET", path, &[], b""));
     // (Nobody is signed in: the sign-in page either way. Signed in, it is tried with a server in `phone_tests`.)
     assert_eq!((page("/").status, page("/?full").status), (200, 200));
+    // The choice is kept in the browser, and taken back.
+    let kept = page("/?full");
+    assert!(header(&kept, "set-cookie").is_some_and(|c| c.starts_with("__Host-mailcraft-whole=1;") && c.contains("HttpOnly")));
+    assert!(header(&page("/"), "set-cookie").is_none());
+    let back = page("/?light");
+    assert_eq!(header(&back, "location"), Some("/m/"));
+    assert!(header(&back, "set-cookie").is_some_and(|c| c.starts_with("__Host-mailcraft-whole=;") && c.contains("Max-Age=0")));
     let read = |line: &str| Config::read(line.split_whitespace().map(str::to_string));
     assert!(read("--site x --light-first").is_ok_and(|c| c.light_first && !c.light) && read("--light-first").is_err());
 }

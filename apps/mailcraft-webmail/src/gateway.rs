@@ -23,6 +23,8 @@ pub const MAX_UPLOAD: usize = 40 << 20;
 const COOKIE: &str = "__Host-mailcraft";
 /// Whose mail the browser keeps (a digest), so that another's isn't found there.
 const WHOSE: &str = "__Host-mailcraft-whose";
+/// Set in a browser whose owner prefers the browser app to the light pages.
+const WHOLE: &str = "__Host-mailcraft-whole";
 const CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; \
                    connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
@@ -242,8 +244,13 @@ impl Gateway {
 
     fn home(&self, r: &Request) -> Response {
         let signed = r.cookie(COOKIE).and_then(|c| self.sessions.of_cookie(c));
-        let small = self.light || r.query != "full" && (self.light_first || handheld(r));
-        match (signed, origin(r)) {
+        // The browser app, once asked for, opens by itself in this browser until `/?light` is asked for.
+        if r.query == "light" && !self.light {
+            return Response::to("/m/").with("set-cookie", format!("{WHOLE}=; {KEEP}; Max-Age=0"));
+        }
+        let chosen = r.query == "full" || r.cookie(WHOLE).is_some();
+        let small = self.light || !chosen && (self.light_first || handheld(r));
+        let answer = match (signed, origin(r)) {
             (Some(_), _) if small => Response::to("/m/"),
             (Some(s), Some(origin)) => Response::page(
                 200,
@@ -258,7 +265,8 @@ impl Gateway {
                 ),
             ),
             _ => Response::page(200, pages::sign_in(self.french(r), "", None, self.light)),
-        }
+        };
+        if r.query == "full" && !small { answer.with("set-cookie", format!("{WHOLE}=1; {KEEP}; Max-Age=31536000")) } else { answer }
     }
 
     fn sign_in(&self, r: &Request) -> Response {

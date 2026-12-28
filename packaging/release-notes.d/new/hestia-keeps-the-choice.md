@@ -1,0 +1,1 @@
+- MailCraft as webmail: a browser in which *Interface complète* was chosen opens it by itself from then on; `/?light` goes back to the light pages.

@@ -87,6 +87,9 @@ HestiaCP et dans Chrome, mais aucun audit de sécurité extérieur n'a été fai
 
 ## Les pages légères : sur un téléphone, et partout avec la version légère
 
+« Interface complète » est retenu dans le navigateur où on l'a choisi : `/` y ouvre ensuite directement la version
+complète. `/?light` revient aux pages légères, et l'adresse `/m/` les ouvre toujours.
+
 Ouvrez la même adresse, `https://webmail.votredomaine`, sur le téléphone : des pages faites pour lui
 s'affichent, de quelques kilo-octets chacune, sans rien à télécharger d'avance.
 
