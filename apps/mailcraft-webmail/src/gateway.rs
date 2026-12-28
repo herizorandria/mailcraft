@@ -23,10 +23,13 @@ pub const MAX_UPLOAD: usize = 40 << 20;
 const COOKIE: &str = "__Host-mailcraft";
 /// Whose mail the browser keeps (a digest), so that another's isn't found there.
 const WHOSE: &str = "__Host-mailcraft-whose";
+/// What puts the assistant beside the app.
+const PANEL: &str = include_str!("panel.js");
+const PANEL_STYLE: &str = include_str!("panel.css");
 /// Set in a browser whose owner prefers the browser app to the light pages.
 const WHOLE: &str = "__Host-mailcraft-whole";
 const CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; \
-                   connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+                   connect-src 'self'; font-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 pub struct Request {
     pub method: String,
@@ -89,6 +92,17 @@ impl Response {
             self.fields.retain(|(k, _)| *k != name);
         }
         self.fields.push((name, value.into()));
+        self
+    }
+    /// Let into a frame of this site's own pages, and of no other's.
+    fn in_our_frame(mut self) -> Response {
+        for (name, value) in &mut self.fields {
+            match *name {
+                "content-security-policy" => *value = value.replace("frame-ancestors 'none'", "frame-ancestors 'self'"),
+                "x-frame-options" => *value = "SAMEORIGIN".into(),
+                _ => {}
+            }
+        }
         self
     }
     pub fn to(place: &str) -> Response {
@@ -155,48 +169,20 @@ impl Gateway {
         match (r.method.as_str(), r.path.as_str()) {
             ("GET" | "HEAD", "/" | "/index.html") => self.home(r),
             ("GET", "/sign-in.css") => Response::new(200, "text/css; charset=utf-8", pages::STYLE).with("cache-control", "public, max-age=3600"),
+            ("GET", "/assistant-panel.js") => {
+                Response::new(200, "text/javascript; charset=utf-8", PANEL).with("cache-control", "public, max-age=300")
+            }
+            ("GET", "/assistant-panel.css") => {
+                Response::new(200, "text/css; charset=utf-8", PANEL_STYLE).with("cache-control", "public, max-age=300")
+            }
             ("GET", "/sign-in") => Response::to("/"),
             ("POST", "/sign-in") => self.sign_in(r),
             ("GET", "/sign-out") => self.sign_out(r),
             ("GET", "/health") => Response::text(200, "ok"),
             (_, path) if path == "/m" || path.starts_with("/m/") => {
-                let Some(s) = r.cookie(COOKIE).and_then(|c| self.sessions.of_cookie(c)) else {
-                    // (The icon and the name are asked for without the cookie.)
-                    return phone::open_file(path).unwrap_or_else(|| Response::to("/"));
-                };
-                // On a computer the browser app takes the place of the pages that list and write mail. (Those of
-                // the assistant, of its answers' messages, of the settings and of the signature are its own too.)
-                if r.method == "GET" && self.app_only(r) && (["/m", "/m/", "/m/folders", "/m/new"].contains(&path) || path.starts_with("/m/f/")) {
-                    return Response::to("/");
-                }
-                // What changes something comes from a form of this very site's.
-                if r.method != "GET" && !(r.method == "POST" && own_form(r)) {
-                    return Response::text(403, "the form must come from this site");
-                }
-                let administers = self.settings.as_ref().filter(|all| all.is_administrator(&s.email));
-                if path == "/m/assistant-settings" {
-                    let Some(settings) = administers else { return Response::to("/m/") };
-                    let (answer, then) = settings.handle(r, self.french(r));
-                    if let Then::Use(a) = then {
-                        self.set_assistant(a.map(|a| *a));
-                    }
-                    return answer;
-                }
-                let assistant = self.assistant();
-                let has = phone::Has {
-                    assistant: assistant.as_deref(),
-                    administers: administers.is_some(),
-                    voice: self.site.files.contains_key("voice.js"),
-                    signatures: self.signatures.as_ref(),
-                    light: self.light || self.light_first && !handheld(r),
-                    whole: !self.light,
-                };
-                let answer = phone::handle(r, &s, self.smtp, self.french(r), &has);
-                if answer.status == 401 {
-                    self.sessions.end(&s);
-                    return Response::to("/");
-                }
-                answer
+                let answer = self.light_pages(r, path);
+                // The assistant beside the app is one of these pages in a frame of this very site's.
+                if framed(r) { answer.in_our_frame() } else { answer }
             }
             (_, path) if path.starts_with("/jmap/") && !self.light => match self.signed_in(r) {
                 Some(s) => {
@@ -211,6 +197,57 @@ impl Gateway {
             ("GET", path) => self.file(r, path.trim_start_matches('/')),
             _ => Response::text(404, "nothing here"),
         }
+    }
+
+    fn light_pages(&self, r: &Request, path: &str) -> Response {
+        let Some(s) = r.cookie(COOKIE).and_then(|c| self.sessions.of_cookie(c)) else {
+            // (The icon and the name are asked for without the cookie.)
+            return phone::open_file(path).unwrap_or_else(|| {
+                if framed(r) {
+                    Response::text(401, "Session terminée : rechargez la page. / Signed out: reload the page.")
+                } else {
+                    Response::to("/")
+                }
+            });
+        };
+        // On a computer the browser app takes the place of the pages that list and write mail. (Those of
+        // the assistant, of its answers' messages, of the settings and of the signature are its own too.)
+        if r.method == "GET" && self.app_only(r) && (["/m", "/m/", "/m/folders", "/m/new"].contains(&path) || path.starts_with("/m/f/")) {
+            // (In the frame beside the app, it is the assistant that one goes back to.)
+            return match framed(r) {
+                false => Response::to("/"),
+                true if self.has_assistant(&s.email) => Response::to("/m/ask?about="),
+                true => Response::text(404, "L'assistant est arrêté. / The assistant is off."),
+            };
+        }
+        // What changes something comes from a form of this very site's.
+        if r.method != "GET" && !(r.method == "POST" && own_form(r)) {
+            return Response::text(403, "the form must come from this site");
+        }
+        let administers = self.settings.as_ref().filter(|all| all.is_administrator(&s.email));
+        if path == "/m/assistant-settings" {
+            let Some(settings) = administers else { return Response::to("/m/") };
+            let (answer, then) = settings.handle(r, self.french(r));
+            if let Then::Use(a) = then {
+                self.set_assistant(a.map(|a| *a));
+            }
+            return answer;
+        }
+        let assistant = self.assistant();
+        let has = phone::Has {
+            assistant: assistant.as_deref(),
+            administers: administers.is_some(),
+            voice: self.site.files.contains_key("voice.js"),
+            signatures: self.signatures.as_ref(),
+            light: self.light || self.light_first && !handheld(r),
+            whole: !self.light,
+        };
+        let answer = phone::handle(r, &s, self.smtp, self.french(r), &has);
+        if answer.status == 401 {
+            self.sessions.end(&s);
+            return Response::to("/");
+        }
+        answer
     }
 
     /// The session of a request of the app's: by the page's token, never by a cookie, so that no
@@ -247,6 +284,10 @@ impl Gateway {
         self.site.french || r.field("accept-language").is_some_and(|l| l.trim_start().to_ascii_lowercase().starts_with("fr"))
     }
 
+    fn has_assistant(&self, email: &str) -> bool {
+        self.assistant().is_some() || self.settings.as_ref().is_some_and(|all| all.is_administrator(email))
+    }
+
     /// Whether this screen gets the browser app and no list of the light pages': a computer, unless they come first.
     fn app_only(&self, r: &Request) -> bool {
         !self.light && !self.light_first && !handheld(r)
@@ -271,7 +312,7 @@ impl Gateway {
                     &origin,
                     self.signatures.as_ref().map(|all| all.of(&s.email)),
                     // (Until there is one, whoever sets it up gets to its settings.)
-                    self.assistant().is_some() || self.settings.as_ref().is_some_and(|all| all.is_administrator(&s.email)),
+                    self.has_assistant(&s.email),
                 ),
             ),
             _ => Response::page(200, pages::sign_in(self.french(r), "", None, self.light)),
@@ -376,6 +417,11 @@ fn from(range: &str, size: usize) -> Option<usize> {
     let (at, end) = range.trim().strip_prefix("bytes=")?.split_once('-')?;
     let at = at.parse::<usize>().ok().filter(|at| *at > 0 && *at < size)?;
     (end.is_empty() || end.parse::<usize>().is_ok_and(|e| e + 1 >= size)).then_some(at)
+}
+
+/// Whether a page is asked for by a frame of this very site's: a browser says so itself, and no page can.
+fn framed(r: &Request) -> bool {
+    r.field("sec-fetch-dest") == Some("iframe") && r.field("sec-fetch-site") == Some("same-origin")
 }
 
 /// Whether a request was made by a page of this site: a browser says where a form comes from.

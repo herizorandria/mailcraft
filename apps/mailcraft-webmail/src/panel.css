@@ -1,0 +1,22 @@
+/* SPDX-FileCopyrightText: MailCraft contributors
+   SPDX-License-Identifier: MIT OR Apache-2.0 */
+#assistant_panel { position: absolute; inset: 0 0 0 auto; width: var(--assistant, 420px); display: none; flex-direction: column;
+  box-sizing: border-box; border-left: 1px solid #c8c8c8; background: #fff; color: #222; font: 14px system-ui, sans-serif; }
+/* (At the end of the page's own bar, which is titled already.) */
+#assistant_panel button { position: absolute; top: 8px; right: 10px; width: 32px; height: 32px; border: 0; border-radius: 4px;
+  background: none; color: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
+#assistant_panel button:hover { background: #8883; }
+#assistant_panel iframe { flex: 1; width: 100%; border: 0; }
+#assistant_edge { position: absolute; inset: 0 auto 0 -4px; width: 8px; cursor: col-resize; touch-action: none; }
+.with-assistant #assistant_panel { display: flex; }
+.with-assistant #mailcraft_canvas { width: calc(100% - var(--assistant, 420px)); }
+.sizing iframe { pointer-events: none; }
+/* Too narrow for both: the assistant takes the screen until it is closed. */
+@media (max-width: 760px) {
+  #assistant_panel { width: 100%; border: 0; }
+  .with-assistant #mailcraft_canvas { width: 100%; }
+  #assistant_edge { display: none; }
+}
+@media (prefers-color-scheme: dark) {
+  #assistant_panel { background: #1f1f1f; color: #ddd; border-color: #444; }
+  }

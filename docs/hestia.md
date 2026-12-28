@@ -25,7 +25,7 @@ Outlook ou un téléphone.
 | Navigateur | tous les récents, sans WebGPU ni WebGL | WebGPU ou WebGL2 |
 | Mail dans le navigateur | rien n'y est gardé | gardé jusqu'à la déconnexion |
 | Brouillons sur le serveur | partout | sur téléphone |
-| Assistant IA | partout | partout (sur ordinateur, dans un onglet) |
+| Assistant IA | partout | partout (sur ordinateur, dans un panneau à droite) |
 | Agenda, contacts, tâches, règles | non | dans le navigateur seulement |
 
 Pour passer de l'une à l'autre, lancez `./install.sh` de l'autre archive : les mails, les signatures, la clé de

@@ -1,0 +1,1 @@
+- MailCraft as webmail: on a computer the assistant opens at the right of the browser app, no longer in a tab of its own; its edge can be dragged.

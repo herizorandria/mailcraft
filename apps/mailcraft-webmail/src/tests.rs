@@ -388,3 +388,28 @@ fn a_computer_gets_the_app_and_a_phone_the_light_pages() {
     assert_eq!(place(&g, "/", computer), to("/m/"));
     assert_ne!(place(&g, "/m/", computer), to("/"));
 }
+
+#[test]
+fn the_assistant_opens_in_a_frame_of_this_site_only() {
+    let g = alone();
+    let cookie = format!("__Host-mailcraft={}", g.sessions.open("vola@example.org", Secret::new("x"), Desk::new(1)).unwrap());
+    let get = |path: &str, site: &str, dest: &str| {
+        g.handle(&ask("GET", path, &[("cookie", cookie.as_str()), ("sec-fetch-site", site), ("sec-fetch-dest", dest)], b""))
+    };
+    // Back to the list, from the frame, is back to the assistant; the app never opens in itself.
+    assert_eq!(get("/m/", "same-origin", "iframe").status, 404);
+    g.set_assistant(Some(crate::ask::Assistant::to(mailcraft_assistant::Config::default().with_key("k"))));
+    assert_eq!(header(&get("/m/", "same-origin", "iframe"), "location"), Some("/m/ask?about="));
+    assert_eq!(header(&get("/m/", "same-origin", "document"), "location"), Some("/"));
+    let framed = |r: &Response| {
+        (header(r, "x-frame-options").unwrap().to_string(), header(r, "content-security-policy").unwrap().contains("frame-ancestors 'self'"))
+    };
+    assert_eq!(framed(&get("/m/e/none", "same-origin", "iframe")), ("SAMEORIGIN".into(), true));
+    for (site, dest) in [("cross-site", "iframe"), ("same-site", "iframe"), ("same-origin", "document")] {
+        assert_eq!(framed(&get("/m/e/none", site, dest)), ("DENY".into(), false), "{site} {dest}");
+    }
+    assert_eq!(framed(&get("/", "same-origin", "iframe")), ("DENY".into(), false));
+    let app = |assistant| pages::app("<head></head>", "a@example.org", "t", "https://w.example", None, assistant);
+    assert!(app(true).contains("assistant-panel.js") && !app(false).contains("assistant-panel"));
+    assert_eq!((get("/assistant-panel.js", "same-origin", "script").status, get("/assistant-panel.css", "same-origin", "style").status), (200, 200));
+}

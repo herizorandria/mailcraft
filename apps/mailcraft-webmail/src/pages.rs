@@ -89,7 +89,9 @@ pub fn app(index: &str, email: &str, token: &str, origin: &str, signature: Optio
         told["signature"] = s.map_or(json!({}), |s| json!({"html": s.html, "text": s.text(), "company": s.company}));
     }
     let told = told.to_string();
-    let meta = format!("<meta name=\"mailcraft-host\" content=\"{}\">", escape(&told));
+    // (The assistant opens beside the app: see `panel.js`.)
+    let panel = if assistant { "<link rel=\"stylesheet\" href=\"assistant-panel.css\"><script src=\"assistant-panel.js\"></script>" } else { "" };
+    let meta = format!("<meta name=\"mailcraft-host\" content=\"{}\">{panel}", escape(&told));
     match index.split_once("</head>") {
         Some((head, rest)) => format!("{head}{meta}</head>{rest}"),
         None => format!("{meta}{index}"),
