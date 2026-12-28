@@ -10,11 +10,12 @@ use serde_json::{Value, json};
 
 use crate::assistant_settings::{Settings, Then};
 use crate::imap::{Desk, Trouble};
+use crate::mcp_access::Access;
 use crate::pages::{self, No};
 use crate::sessions::{Session, Sessions, digest, lock};
 use crate::signatures::Signatures;
 use crate::site::Site;
-use crate::{api, ask, mail, phone};
+use crate::{api, ask, mail, mcp_server, phone};
 
 /// The most a request may be: a call of the API, and a message to be sent.
 pub const MAX_API: usize = 8 << 20;
@@ -131,6 +132,8 @@ pub struct Gateway {
     assistant: RwLock<Option<Arc<ask::Assistant>>>,
     pub settings: Option<Settings>,
     pub signatures: Option<Signatures>,
+    /// The keys people gave other programs to their mailbox, where that is offered.
+    pub access: Option<Access>,
     /// The light version: no browser app and no API for it.
     pub light: bool,
     /// The light pages first, on a computer too; the browser app when it is asked for.
@@ -147,6 +150,7 @@ impl Gateway {
             assistant: RwLock::default(),
             settings: None,
             signatures: None,
+            access: None,
             light: false,
             light_first: false,
         }
@@ -163,6 +167,9 @@ impl Gateway {
 
     pub fn sweep(&self) {
         self.sessions.sweep();
+        if let Some(access) = &self.access {
+            access.sweep();
+        }
     }
 
     pub fn handle(&self, r: &Request) -> Response {
@@ -178,6 +185,10 @@ impl Gateway {
             ("GET", "/sign-in") => Response::to("/"),
             ("POST", "/sign-in") => self.sign_in(r),
             ("GET", "/sign-out") => self.sign_out(r),
+            (_, "/mcp") => match &self.access {
+                Some(access) => mcp_server::handle(access, r, self.imap, self.smtp, self.french(r), origin(r).as_deref()),
+                None => Response::text(404, "nothing here"),
+            },
             ("GET", "/health") => Response::text(200, "ok"),
             (_, path) if path == "/m" || path.starts_with("/m/") => {
                 let answer = self.light_pages(r, path);
@@ -233,11 +244,17 @@ impl Gateway {
             }
             return answer;
         }
+        if path == "/m/mcp"
+            && let Some(access) = &self.access
+        {
+            return access.page(r, &s, self.french(r));
+        }
         let assistant = self.assistant();
         let has = phone::Has {
             assistant: assistant.as_deref(),
             administers: administers.is_some(),
             voice: self.site.files.contains_key("voice.js"),
+            access: self.access.is_some(),
             signatures: self.signatures.as_ref(),
             light: self.light || self.light_first && !handheld(r),
             whole: !self.light,

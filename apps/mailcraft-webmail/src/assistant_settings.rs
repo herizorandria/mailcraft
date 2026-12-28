@@ -15,6 +15,8 @@ use mailcraft_assistant::{Config, Endpoint, Failure};
 
 use crate::ask::Assistant;
 use crate::gateway::{Request, Response, form};
+use crate::mcp_client::Server;
+use crate::mcp_settings;
 use crate::pages::escape;
 use crate::phone::shown;
 use crate::phone_pages::{icon, page};
@@ -22,6 +24,7 @@ use crate::sessions::lock;
 
 const SETTINGS: &str = "assistant.json";
 const KEY: &str = "assistant-key";
+const SERVERS: &str = "mcp.json";
 /// The most models listed to choose from.
 const MOST_MODELS: usize = 3_000;
 
@@ -74,7 +77,12 @@ impl Settings {
 
     /// The assistant as it was last kept.
     pub fn load(&self) -> Option<Assistant> {
-        self.read().filter(|to| missing(to).is_none()).map(Assistant::to)
+        self.read().filter(|to| missing(to).is_none()).map(|to| Assistant::to(to).beside(self.servers()))
+    }
+
+    /// The services whose tools it has.
+    fn servers(&self) -> Vec<Server> {
+        mcp_settings::read(&std::fs::read(self.folder.join(SERVERS)).unwrap_or_default())
     }
 
     fn keep(&self, to: &Endpoint) -> std::io::Result<()> {
@@ -105,12 +113,47 @@ impl Settings {
     }
 
     pub fn handle(&self, r: &Request, french: bool) -> (Response, Then) {
+        let ((status, mut main), then) = self.page(r, french);
+        if !main.ends_with("</section>") {
+            main = format!("<section class=\"sheet\">{main}</section>{}", mcp_settings::section(&self.servers(), "", "", french));
+        }
+        let say = |fr: &'static str, en: &'static str| if french { fr } else { en };
+        let title = say("Réglages de l'assistant", "Assistant settings");
+        let bar = format!("<a href=\"/m/folders\" aria-label=\"{}\">{}</a><h1>{title}</h1>", say("Retour", "Back"), icon("back"));
+        (shown(status, page(french, title, &bar, &main)), then)
+    }
+
+    /// The page's status and what is on it, and what becomes of the assistant.
+    fn page(&self, r: &Request, french: bool) -> ((u16, String), Then) {
         let now = self.read();
         if r.method != "POST" {
             return (sheet(now.as_ref(), now.is_some(), &[], french, None), Then::Nothing);
         }
         let fields = form(&r.body);
         let field = |k: &str| fields.iter().find(|(n, _)| n == k).map(|(_, v)| v.trim()).unwrap_or_default();
+        if let Some(what) = field("what").strip_prefix("mcp-") {
+            let mut servers = self.servers();
+            let (name, url) = (field("name"), field("url"));
+            let said = match what {
+                "remove" => {
+                    servers.retain(|s| s.name != name);
+                    Ok(mcp_settings::Said::Removed)
+                }
+                _ => mcp_settings::typed(name, url, field("mcpkey"), &servers).map(|(s, tools)| {
+                    servers.push(s);
+                    mcp_settings::Said::Added(tools)
+                }),
+            };
+            let said = said.and_then(|said| self.write(SERVERS, &mcp_settings::write(&servers)).map(|()| said).map_err(|_| mcp_settings::Said::Disk));
+            let typed = if said.is_ok() { ("", "") } else { (name, url) };
+            let then = if said.is_ok() { Then::Use(self.load().map(Box::new)) } else { Then::Nothing };
+            let said = mcp_settings::words(said.unwrap_or_else(|no| no), french);
+            let (_, main) = sheet(now.as_ref(), now.is_some(), &[], french, None);
+            let (class, role) = if said.0 { ("said", "status") } else { ("said no", "alert") };
+            let section = mcp_settings::section(&self.servers(), typed.0, typed.1, french);
+            let main = format!("<p class=\"{class}\" role=\"{role}\">{}</p><section class=\"sheet\">{main}</section>{section}", said.1);
+            return ((if said.0 { 200 } else { 422 }, main), then);
+        }
         let before = lock(&self.typed).take();
         if field("what") == "off" {
             return match self.remove() {
@@ -159,7 +202,7 @@ impl Settings {
             Ok(()) => {}
         }
         match self.keep(&to) {
-            Ok(()) => (sheet(Some(&to), true, &[], french, Some(Said::Kept)), Then::Use(Some(Box::new(assistant)))),
+            Ok(()) => (sheet(Some(&to), true, &[], french, Some(Said::Kept)), Then::Use(Some(Box::new(assistant.beside(self.servers()))))),
             Err(_) => answer(Said::Disk, &[], Then::Nothing),
         }
     }
@@ -179,7 +222,7 @@ fn missing(to: &Endpoint) -> Option<Said> {
     }
 }
 
-fn sheet(to: Option<&Endpoint>, key_kept: bool, models: &[String], french: bool, said: Option<Said>) -> Response {
+fn sheet(to: Option<&Endpoint>, key_kept: bool, models: &[String], french: bool, said: Option<Said>) -> (u16, String) {
     let say = |fr: &'static str, en: &'static str| if french { fr } else { en };
     let mut main = String::new();
     let mut status = 200;
@@ -260,9 +303,7 @@ fn sheet(to: Option<&Endpoint>, key_kept: bool, models: &[String], french: bool,
             "These settings are for every mailbox. Requests, and the mail the assistant has to read, go to this server; each person agrees before using it.",
         )
     ));
-    let title = say("Réglages de l'assistant", "Assistant settings");
-    let bar = format!("<a href=\"/m/folders\" aria-label=\"{}\">{}</a><h1>{title}</h1>", say("Retour", "Back"), icon("back"));
-    shown(status, page(french, title, &bar, &format!("<section class=\"sheet\">{main}</section>")))
+    (status, main)
 }
 
 #[cfg(test)]

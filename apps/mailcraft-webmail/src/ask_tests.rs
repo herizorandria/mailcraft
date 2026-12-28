@@ -84,6 +84,29 @@ fn a_number_is_one_that_was_told() {
     }
 }
 
+#[test]
+fn a_tool_of_another_service_that_changes_something_waits_for_the_person() {
+    let played = crate::mcp_client::tests::Played::default();
+    let crm = Server::with("CRM", "https://crm.example/mcp", "key-1", Box::new(played.clone()));
+    let a = Assistant::new(Config::default().with_key("k"), Box::new(Played::default())).beside(vec![crm]);
+    assert_eq!(a.services(), ["CRM (crm.example)"]);
+    let outside = a.outside();
+    assert_eq!(outside.iter().map(|(n, _, _)| n.as_str()).collect::<Vec<_>>(), ["CRM__find_client", "CRM__create_task"]);
+    let ran = || lock(&played.0).iter().filter(|(_, a)| a["method"] == "tools/call").count();
+    let mut talk = Talk::default();
+    let call = json!({"function": {"arguments": "{\"title\":\"<b>Rappel\"}"}});
+
+    let (_, server, looks) = &outside[0];
+    let said = use_outside(server, looks, &mut talk, &call);
+    assert!(said.starts_with(FENCE.0) && ran() == 1 && talk.offers.is_empty());
+    let (_, server, changes) = &outside[1];
+    assert!(use_outside(server, changes, &mut talk, &call).contains("hasn't agreed") && ran() == 1);
+    assert!(a.run_agreed(&mut talk, 0) && a.run_agreed(&mut talk, 0));
+    assert_eq!(ran(), 2, "once, however often it is touched");
+    assert!(matches!(&talk.offers[0], Offer::Run { done: Some((true, text)), .. } if text.contains("create_task")));
+    assert!(!a.run_agreed(&mut talk, 5));
+}
+
 /// As `dovecot_tests`: with a real IMAP and SMTP server of invented people on this machine.
 #[test]
 #[ignore = "wants an IMAP and an SMTP server on this machine"]

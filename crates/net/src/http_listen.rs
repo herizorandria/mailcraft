@@ -135,6 +135,7 @@ pub(crate) fn open(
         content_type: head.content_type,
         dav: head.dav,
         etag: head.etag,
+        mcp_session: None,
         date: head.date,
     };
     log::debug!("{} answered {} (a stream)", url.host, reply.status);

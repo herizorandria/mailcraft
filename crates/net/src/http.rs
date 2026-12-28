@@ -172,6 +172,8 @@ pub(crate) struct Reply {
     pub(crate) dav: Vec<String>,
     /// Its `ETag` header, as written.
     pub(crate) etag: Option<String>,
+    /// `Mcp-Session-Id`.
+    pub(crate) mcp_session: Option<String>,
     /// Its `Date` header (the server's clock), as Unix seconds; none when it has none or it isn't
     /// an IMF-fixdate.
     pub(crate) date: Option<i64>,
@@ -533,6 +535,7 @@ pub(crate) fn exchange_streaming<S: Read + Write>(
         content_type: head.content_type.clone(),
         dav: head.dav.clone(),
         etag: head.etag.clone(),
+        mcp_session: head.mcp_session.clone(),
         date: head.date,
     };
     if head.status != 200 || !head.chunked {
@@ -856,6 +859,7 @@ struct Head {
     saw_content_type: bool,
     dav: Vec<String>,
     etag: Option<String>,
+    mcp_session: Option<String>,
     date: Option<i64>,
     content_range: Option<String>,
     /// The server closes the connection after this answer: it said so, it speaks HTTP/1.0, or
@@ -908,6 +912,7 @@ pub(crate) fn read_reply_kept<R: Read>(stream: &mut R, started: Instant, patienc
         content_type: head.content_type,
         dav: head.dav,
         etag: head.etag,
+        mcp_session: head.mcp_session,
         date: head.date,
     };
     Ok((reply, reusable))
@@ -986,6 +991,8 @@ fn read_head<R: Read>(reader: &mut Reader<'_, R>) -> Result<Head, NetError> {
                     head.dav.push(class.to_owned());
                 }
             }
+        } else if name.eq_ignore_ascii_case("mcp-session-id") {
+            head.mcp_session = Some(value.to_string()).filter(|s| s.len() <= 1_000 && s.chars().all(|c| c.is_ascii_graphic()));
         } else if name.eq_ignore_ascii_case("etag") {
             // (Kept whole or not at all: a cut ETag is another ETag.)
             // (The line was read lossily: a replacement character marks bytes that were no UTF-8, and

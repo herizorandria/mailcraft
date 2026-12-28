@@ -30,6 +30,10 @@ mod assistant_settings;
 mod gateway;
 mod imap;
 mod mail;
+mod mcp_access;
+mod mcp_client;
+mod mcp_server;
+mod mcp_settings;
 mod pages;
 mod phone;
 mod phone_pages;
@@ -73,9 +77,11 @@ pub struct Config {
     pub signatures: Option<PathBuf>,
     /// The signatures of whole domains, or of one person, set by whoever runs the server.
     pub company_signatures: Option<PathBuf>,
+    /// Where the keys to mailboxes for other programs are kept.
+    pub mcp: Option<PathBuf>,
 }
 
-const USAGE: &str = "usage: mailcraft-webmail (--site <folder of the browser app> [--light-first] | --light [--site <folder of the microphone>]) [--listen 127.0.0.1:8025 | unix:<socket>] [--imap 143] [--smtp 587] [--assistant <settings.json> | --assistant-settings <folder> --administrators <file>] [--signatures <folder> [--company-signatures <folder>]]";
+const USAGE: &str = "usage: mailcraft-webmail (--site <folder of the browser app> [--light-first] | --light [--site <folder of the microphone>]) [--listen 127.0.0.1:8025 | unix:<socket>] [--imap 143] [--smtp 587] [--assistant <settings.json> | --assistant-settings <folder> --administrators <file>] [--signatures <folder> [--company-signatures <folder>]] [--mcp <folder>]";
 
 impl Config {
     fn read(args: impl Iterator<Item = String>) -> Result<Config, String> {
@@ -91,6 +97,7 @@ impl Config {
             administrators: None,
             signatures: None,
             company_signatures: None,
+            mcp: None,
         };
         let mut args = args;
         while let Some(name) = args.next() {
@@ -119,6 +126,7 @@ impl Config {
                 "--assistant-settings" => c.assistant_settings = Some(PathBuf::from(&value)),
                 "--administrators" => c.administrators = Some(PathBuf::from(&value)),
                 "--company-signatures" => c.company_signatures = Some(PathBuf::from(&value)),
+                "--mcp" => c.mcp = Some(PathBuf::from(&value)),
                 "--signatures" => c.signatures = Some(PathBuf::from(&value)),
                 _ => return Err(format!("no option {name}")),
             }
@@ -161,6 +169,9 @@ fn main() -> ExitCode {
         }
         if let Some(folder) = &config.signatures {
             gateway.signatures = Some(signatures::Signatures::new(folder, config.company_signatures.as_deref())?);
+        }
+        if let Some(folder) = &config.mcp {
+            gateway.access = Some(mcp_access::Access::new(folder)?);
         }
         server::serve(config.listen, gateway)
     };

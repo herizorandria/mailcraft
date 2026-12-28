@@ -40,6 +40,11 @@ pub struct Session {
 }
 
 impl Session {
+    pub fn new(email: &str, password: Secret, token: Secret, desk: Desk) -> Session {
+        let now = Instant::now();
+        let (desk, talk, seen) = (Mutex::new(desk), Mutex::default(), Mutex::new(now));
+        Session { email: email.to_string(), password, token, desk, talk, since: now, seen }
+    }
     fn over(&self) -> bool {
         self.since.elapsed() > LONGEST || lock(&self.seen).elapsed() > IDLE
     }
@@ -73,7 +78,7 @@ pub fn digest(text: &[u8]) -> String {
 }
 
 /// 256 random bits. `None` when the system has none to give: nobody is signed in then.
-fn random() -> Option<String> {
+pub fn random() -> Option<String> {
     let mut bytes = [0u8; 32];
     SystemRandom::new().fill(&mut bytes).ok()?;
     Some(hex(&bytes))
@@ -94,16 +99,7 @@ impl Sessions {
     /// takes tells nothing of a cookie or a token.)
     pub fn open(&self, email: &str, password: Secret, desk: Desk) -> Option<String> {
         let (cookie, token) = (random()?, random()?);
-        let now = Instant::now();
-        let session = Session {
-            email: email.to_string(),
-            password,
-            token: Secret::new(token.as_str()),
-            desk: Mutex::new(desk),
-            talk: Mutex::default(),
-            since: now,
-            seen: Mutex::new(now),
-        };
+        let session = Session::new(email, password, Secret::new(token.as_str()), desk);
         let mut b = lock(&self.0);
         let mut own: Vec<(Instant, String)> = b.by_cookie.iter().filter(|(_, s)| s.email == email).map(|(k, s)| (s.since, k.clone())).collect();
         own.sort();

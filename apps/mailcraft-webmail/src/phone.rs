@@ -90,6 +90,8 @@ pub struct Has<'a> {
     /// Whether this person sets the assistant up for everybody.
     pub administers: bool,
     pub voice: bool,
+    /// Whether people can let other programs into their mailbox.
+    pub access: bool,
     pub signatures: Option<&'a Signatures>,
     /// The light version, which a computer gets as well.
     pub light: bool,
@@ -1137,6 +1139,29 @@ impl Phone<'_> {
             let _ = self.set(&about, json!({"keywords/$answered": true}));
         }
         Ok(Response::to("/m/?ok=sent"))
+    }
+
+    /// Leave `m`, an answer to `about` if that is one, in Drafts; whether it is there.
+    pub fn leave_draft(&mut self, mut m: Message, about: &str) -> Result<bool, No> {
+        let me = self.w.session.email.clone();
+        let mut chance = [0u8; 8];
+        let _ = ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut chance);
+        m.date = mailcraft_time::now();
+        m.message_id = mailcraft_mime::new_message_id(me.rsplit('@').next().unwrap_or_default(), m.date, u64::from_le_bytes(chance));
+        m.from = Address::new("", &me);
+        if !about.is_empty() {
+            let (old, _) = self.whole(about)?;
+            m.references = old.references.iter().rev().take(20).rev().cloned().collect();
+            if !old.message_id.is_empty() {
+                m.references.push(old.message_id.clone());
+                m.in_reply_to = old.message_id;
+            }
+        }
+        let Some(drafts) = self.role("drafts")? else { return Ok(false) };
+        let bytes = mailcraft_mime::write(&m, &WriteOptions { include_bcc: true, offset_minutes: mailcraft_time::local_offset_minutes(m.date) });
+        let Some(blob) = self.w.desk.keep(&bytes) else { return Ok(false) };
+        let put = json!({"emails": {"m": {"blobId": blob, "mailboxIds": {drafts.as_str(): true}, "keywords": {"$seen": true, "$draft": true}}}});
+        Ok(mail::email_import(&mut self.w, &args(put))?["created"]["m"]["id"].is_string())
     }
 
     /// Keep `m` in Drafts, on the server, in place of the draft it was: any program goes on with it.

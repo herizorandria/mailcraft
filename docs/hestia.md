@@ -135,7 +135,7 @@ Le changement vaut tout de suite, pour toutes les boîtes. La clé ne s'affiche 
 de serveur demande la sienne.
 
 Le bouton **Assistant** apparaît alors sur chaque liste et sur chaque message, et, dans la version complète,
-en haut à droite de la fenêtre : il ouvre l'assistant dans un onglet, à propos du message choisi. On écrit sa demande, ou on touche **Parler** : « résume mes mails non lus »,
+en haut à droite de la fenêtre : il ouvre l'assistant dans un panneau à droite, à propos du message choisi. On écrit sa demande, ou on touche **Parler** : « résume mes mails non lus »,
 « archive les newsletters », « réponds à Vola que c'est d'accord ». **Écouter** lit la réponse.
 
 - Chaque mail cité a son lien et sa fiche, avec **Répondre** (l'assistant prépare le texte), **Archiver**, **Lu** et
@@ -150,6 +150,20 @@ en haut à droite de la fenêtre : il ouvre l'assistant dans un onglet, à propo
 - 150 demandes par jour et par adresse au plus. C'est votre clé, donc votre facture : fixez aussi une
   limite chez le fournisseur.
 - Allumé, le service peut joindre internet, ce qui lui est interdit autrement.
+
+## MCP
+
+**Des outils pour l'assistant.** Dans *Réglages de l'assistant › Outils MCP*, l'administrateur donne un nom, l'adresse d'un
+serveur MCP (transport HTTP) et, s'il en faut une, sa clé. **Essayer et ajouter** ne garde que ce qui répond. L'assistant de
+toutes les boîtes s'en sert alors, avec cette clé. Un outil que son serveur déclare en lecture seule (`readOnlyHint`) est
+utilisé directement ; tout autre s'affiche avec ce qui serait envoyé, et attend **Accepter**. Chacun accepte de nouveau
+l'assistant quand un service s'ajoute. Huit serveurs au plus ; ceux qui demandent une connexion OAuth ne sont pas pris en charge.
+
+**Une boîte pour un autre programme.** Sur `https://webmail.votredomaine/m/mcp` (ou en bas de l'assistant), chacun crée une
+clé pour Claude Code, n8n… : adresse `https://webmail.votredomaine/mcp`, en-tête `Authorization: Bearer` suivi de la clé. Elle
+s'affiche une fois. Elle permet de chercher et de lire, et, si on coche la case, de ranger et d'écrire des brouillons ; jamais
+d'envoyer ni de supprimer définitivement. **Retirer** la coupe aussitôt, et changer le mot de passe de la boîte aussi. Le
+serveur garde l'empreinte de la clé, et le mot de passe de la boîte chiffré avec elle.
 
 ## Les signatures
 

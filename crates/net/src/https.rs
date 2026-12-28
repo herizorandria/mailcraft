@@ -85,6 +85,8 @@ pub struct Response {
     pub dav: Vec<String>,
     /// `ETag`, as written; none when it was longer than a token should be.
     pub etag: Option<String>,
+    /// `Mcp-Session-Id`: the session a tool server (Model Context Protocol) opened.
+    pub mcp_session: Option<String>,
 }
 
 impl std::fmt::Debug for Response {
@@ -367,6 +369,7 @@ fn response(reply: http::Reply) -> Response {
         content_type: reply.content_type,
         dav: reply.dav,
         etag: reply.etag,
+        mcp_session: reply.mcp_session,
     }
 }
 

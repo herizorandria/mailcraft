@@ -1,0 +1,1 @@
+- MailCraft as webmail: the assistant can use the tools of MCP servers whoever runs the mail adds on its settings page; what changes something waits for the person's yes. And a person can let another program into their mailbox by MCP, with a key that reads, or files and drafts too, and never sends.

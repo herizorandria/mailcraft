@@ -51,13 +51,16 @@ pub fn handle(a: &Assistant, r: &Request, rest: &str, s: &Session, smtp: u16, fr
     }
     // Whose mail it is says yes first: before that nothing goes anywhere.
     let provider = a.provider();
-    let agreed = r.cookie(AGREED) == Some(crate::sessions::digest(format!("{}\n{provider}", s.email).as_bytes()).as_str());
+    let services = a.services();
+    // (A service more is another place for it to go: asked again.)
+    let places = if services.is_empty() { provider.clone() } else { format!("{provider}\n{}", services.join("\n")) };
+    let mark = crate::sessions::digest(format!("{}\n{places}", s.email).as_bytes());
+    let agreed = r.cookie(AGREED) == Some(mark.as_str());
     if (r.method.as_str(), rest) == ("POST", "/agree") {
-        let mark = crate::sessions::digest(format!("{}\n{provider}", s.email).as_bytes());
         return back().with("set-cookie", format!("{AGREED}={mark}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=31536000"));
     }
     if !agreed {
-        return if r.method == "GET" { consent(&provider, french, has.administers) } else { back() };
+        return if r.method == "GET" { consent(&provider, &services, french, has) } else { back() };
     }
     let mut talk = lock(&s.talk);
     match (r.method.as_str(), rest) {
@@ -65,7 +68,7 @@ pub fn handle(a: &Assistant, r: &Request, rest: &str, s: &Session, smtp: u16, fr
             if let Some((_, id)) = form(r.query.as_bytes()).iter().find(|(k, _)| k == "about") {
                 talk.about = if crate::imap::place(id).is_some() { id.clone() } else { String::new() };
             }
-            sheet(&talk, french, has.voice, has.administers)
+            sheet(&talk, french, has)
         }
         ("POST", "" | "/") => {
             let said: String = field("said").trim().chars().filter(|c| *c == '\n' || !c.is_control()).take(4_000).collect();
@@ -90,6 +93,7 @@ pub fn handle(a: &Assistant, r: &Request, rest: &str, s: &Session, smtp: u16, fr
             *talk = Talk::default();
             back()
         }
+        ("POST", "/do") if field("n").parse().is_ok_and(|n| a.run_agreed(&mut talk, n)) => back(),
         ("POST", "/do") => {
             let mut desk = lock(&s.desk);
             let mut p = Phone {
@@ -166,12 +170,19 @@ pub fn handle(a: &Assistant, r: &Request, rest: &str, s: &Session, smtp: u16, fr
 }
 
 /// The way to the settings, for whom they are.
-fn settings(french: bool, administers: bool) -> String {
-    let label = if french { "Réglages de l'assistant" } else { "Assistant settings" };
-    if administers { format!("<p class=\"pad\"><a href=\"/m/assistant-settings\">{label}</a></p>") } else { String::new() }
+fn settings(french: bool, has: &Has) -> String {
+    let mut out = String::new();
+    let mut link = |to: &str, label: &str| out.push_str(&format!("<p class=\"pad\"><a href=\"{to}\">{label}</a></p>"));
+    if has.administers {
+        link("/m/assistant-settings", if french { "Réglages de l'assistant" } else { "Assistant settings" });
+    }
+    if has.access {
+        link("/m/mcp", if french { "Accès MCP à ma boîte" } else { "MCP access to my mailbox" });
+    }
+    out
 }
 
-fn consent(provider: &str, french: bool, administers: bool) -> Response {
+fn consent(provider: &str, services: &[String], french: bool, has: &Has) -> Response {
     let who = escape(provider);
     let text = if french {
         format!(
@@ -186,10 +197,21 @@ fn consent(provider: &str, french: bool, administers: bool) -> Response {
              <p>It can't send mail or delete for good: it proposes, you decide.</p>"
         )
     };
+    let also = if services.is_empty() {
+        String::new()
+    } else {
+        let names = services.iter().map(|s| format!("<li>{}</li>", escape(s))).collect::<String>();
+        let text = if french {
+            "Il peut aussi interroger ces services, avec ce que votre demande exige. Ce qui y changerait quelque chose attend votre accord :"
+        } else {
+            "It can also ask these services, with what your request needs. What would change something there waits for your yes:"
+        };
+        format!("<p>{text}</p><ul>{names}</ul>")
+    };
     let (yes, title, back) = if french { ("J'accepte", "Assistant", "Retour") } else { ("I agree", "Assistant", "Back") };
     let main = format!(
-        "<section class=\"sheet\"><div class=\"pad\">{text}<form method=\"post\" action=\"/m/ask/agree\"><button class=\"go\">{yes}</button></form></div>{}</section>",
-        settings(french, administers)
+        "<section class=\"sheet\"><div class=\"pad\">{text}{also}<form method=\"post\" action=\"/m/ask/agree\"><button class=\"go\">{yes}</button></form></div>{}</section>",
+        settings(french, has)
     );
     shown(200, page(french, title, &format!("<a href=\"/m/\" aria-label=\"{back}\">{}</a><h1>{title}</h1>", icon("back")), &main))
 }
@@ -199,7 +221,8 @@ fn words_of(text: &str) -> String {
     marks(text).into_iter().filter_map(|p| if let Piece::Words(w) = p { Some(w) } else { None }).collect()
 }
 
-fn sheet(talk: &Talk, french: bool, voice: bool, administers: bool) -> Response {
+fn sheet(talk: &Talk, french: bool, has: &Has) -> Response {
+    let voice = has.voice;
     let say = |fr: &'static str, en: &'static str| if french { fr } else { en };
     let mut main = String::from("<section class=\"sheet\"><div class=\"talk\" aria-live=\"polite\">");
     let last = talk.lines.iter().rposition(|l| matches!(l, Line::Reply(_)));
@@ -207,6 +230,9 @@ fn sheet(talk: &Talk, french: bool, voice: bool, administers: bool) -> Response 
         match line {
             Line::You(t) => main.push_str(&format!("<div class=\"you\">{}</div>", escape(words_of(t).trim()))),
             Line::Did(looked, opened) => main.push_str(&format!("<p class=\"did\">{}{}</p>", icon("search"), did(*looked, *opened, french))),
+            Line::Used(server, tool) => {
+                main.push_str(&format!("<p class=\"did\">{}{} · {}</p>", icon("search"), escape(server), escape(tool)));
+            }
             Line::Reply(r) => main.push_str(&answer(r, talk, Some(at) == last, &say)),
             Line::Trouble(why) => {
                 let text = match why {
@@ -283,7 +309,7 @@ fn sheet(talk: &Talk, french: bool, voice: bool, administers: bool) -> Response 
             say("Nouvelle conversation", "New conversation")
         ));
     }
-    main.push_str(&settings(french, administers));
+    main.push_str(&settings(french, has));
     main.push_str("</section>");
     if voice {
         main.push_str("<script type=\"module\" src=\"/m/ask/start.js\"></script>");
@@ -429,6 +455,30 @@ fn card(n: usize, offer: &Offer, talk: &Talk, french: bool) -> String {
             }
             out.push_str("</div>");
             out
+        }
+        Offer::Run { server, tool, given, done } => {
+            // (Everything that would be sent, or the person would agree to what they don't see.)
+            let rows = match given.as_object() {
+                Some(all) if !all.is_empty() => all
+                    .iter()
+                    .map(|(k, v)| format!("<li>{} : {}</li>", escape(k), escape(&v.as_str().map_or_else(|| v.to_string(), str::to_string))))
+                    .collect::<String>(),
+                _ => String::new(),
+            };
+            let after = match done {
+                Some((well, text)) => {
+                    format!(
+                        "<p>{}</p><p>{}</p>",
+                        if *well { say("Fait.", "Done.") } else { say("Cela n'a pas marché.", "That failed.") },
+                        escape(text)
+                    )
+                }
+                None => format!(
+                    "<form method=\"post\" action=\"/m/ask/do\"><button class=\"go\" name=\"n\" value=\"{n}\">{}</button></form>",
+                    say("Accepter", "Accept")
+                ),
+            };
+            format!("<div class=\"card\"><b>{} · {}</b><ul>{rows}</ul>{after}</div>", escape(server), escape(tool))
         }
         Offer::Meet(m, from) => {
             let place = if m.place.is_empty() { String::new() } else { format!("<br>{}", escape(&m.place)) };
