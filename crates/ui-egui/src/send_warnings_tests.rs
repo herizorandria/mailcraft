@@ -92,6 +92,53 @@ fn a_lookalike_asks_with_send_anyway_and_cancel_only() {
     assert!(a.dialog.is_none(), "asked once");
 }
 
+/// A message whose Subject is empty, or only spaces, is asked about before it goes (none is sent
+/// by a slip); Cancel keeps it as it is being written, Send Anyway sends it as it is.
+#[test]
+fn a_message_without_a_subject_asks_first() {
+    for subject in ["", "   "] {
+        let mut a = app();
+        a.execute("mail.new", json!({"to": "lin.zhao@harborworks.example", "subject": subject})).unwrap();
+        let waiting = |a: &MailApp| {
+            let mb = &a.session.mailbox;
+            mb.messages
+                .values()
+                .filter(|m| mb.folders.iter().any(|f| f.id == m.folder && matches!(f.kind, FolderKind::Sent | FolderKind::Outbox)))
+                .count()
+        };
+        assert_eq!(a.run("compose.send", json!({})).unwrap(), json!({"pending": "confirm"}));
+        let (command, params, ask) = question(&a);
+        assert_eq!((ask.title.as_str(), ask.action.as_str()), ("No Subject", "Send Anyway"));
+        assert!(ask.more.is_empty() && ask.text.contains("no subject"), "{}", ask.text);
+        a.dialog = None;
+        assert_eq!(waiting(&a), 0, "nothing goes before the owner answers");
+        assert!(a.session.compose.is_some(), "Cancel leaves it as it is being written");
+        go_ahead(&mut a, &command, answered(&params, &Value::Null, None));
+        assert_eq!(waiting(&a), 1);
+        assert!(a.dialog.is_none(), "asked once");
+    }
+}
+
+#[test]
+fn a_missing_subject_is_said_with_the_recipients_and_one_taken_out_meanwhile_is_asked_about() {
+    let mut a = app();
+    a.execute("mail.new", json!({"to": LOOKALIKE})).unwrap();
+    a.run("compose.send", json!({})).unwrap();
+    let (_, _, ask) = question(&a);
+    assert_eq!(ask.title, "Check Recipients");
+    assert!(ask.text.contains("harborworks.example") && ask.text.contains("no subject"), "{}", ask.text);
+    // Asked about its recipients alone; the subject goes while the question is up.
+    let mut a = app();
+    write(&mut a, LOOKALIKE);
+    a.run("compose.send", json!({})).unwrap();
+    let (command, params, _) = question(&a);
+    a.dialog = None;
+    a.session.compose.as_mut().unwrap().subject = String::new();
+    go_ahead(&mut a, &command, answered(&params, &Value::Null, None));
+    let (_, _, ask) = question(&a);
+    assert!(ask.text.contains("no subject"), "{}", ask.text);
+}
+
 #[test]
 fn a_message_changed_while_the_owner_is_asked_is_asked_about_again() {
     let mut a = app();

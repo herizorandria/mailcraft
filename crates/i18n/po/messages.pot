@@ -11071,6 +11071,11 @@ msgstr ""
 msgid "No Send/Receive is running"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+msgid "No Subject"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 msgid "No account here has a mail server to send this through."
@@ -21049,6 +21054,16 @@ msgid "This message has more recipients than MailCraft checks: only the first on
 msgid_plural "This message has more recipients than MailCraft checks: only the first {n} were looked at."
 msgstr[0] ""
 msgstr[1] ""
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+msgid "This message has no subject."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+msgid "This message has no subject. Send it anyway?"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/view.rs

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! **Send warnings** in the window (#509): before the owner's message goes, a question when a
-//! recipient looks like somebody they write to but isn't, or when people outside their
+//! **Send warnings** in the window (#509): before the owner's message goes, a question when it has
+//! no subject, when a recipient looks like somebody they write to but isn't, or when people outside their
 //! organisation would see each other's addresses (`mailcraft_engine::send_warnings`). Send Anyway
 //! goes ahead (`"confirmed": true`); Move to Bcc, offered for the outsiders, moves them first; Cancel,
 //! which Escape answers (Enter never sends), leaves the message as it is being written. An agent's send is
@@ -46,6 +46,12 @@ pub(crate) fn lines(warnings: &[SendWarning]) -> Vec<String> {
         .collect()
 }
 
+/// Whether the message `params` name has nothing in its Subject line. Only the owner is asked: an
+/// agent's question shows the subject of what it would send.
+fn no_subject(app: &MailApp, params: &Value) -> bool {
+    app.session.compose_named(params).is_some_and(|c| c.subject.trim().is_empty())
+}
+
 /// The question before the owner's `compose.send` with `params` goes, when it has a warning and
 /// the owner hasn't answered it yet.
 pub(crate) fn question(app: &mut MailApp, params: &Value) -> Option<Question> {
@@ -53,11 +59,16 @@ pub(crate) fn question(app: &mut MailApp, params: &Value) -> Option<Question> {
         return None;
     }
     let warnings = app.session.send_warnings(params);
+    let bare = no_subject(app, params);
     if warnings.is_empty() {
-        return None;
+        return bare
+            .then(|| Question::new(tl!("No Subject"), tl!("This message has no subject. Send it anyway?").into(), tl!("Send Anyway"), Value::Null));
     }
-    let text =
-        std::iter::once(tl!("Check the recipients before this message goes:").to_string()).chain(lines(&warnings)).collect::<Vec<_>>().join("\n\n");
+    let text = std::iter::once(tl!("Check the recipients before this message goes:").to_string())
+        .chain(lines(&warnings))
+        .chain(bare.then(|| tl!("This message has no subject.").to_string()))
+        .collect::<Vec<_>>()
+        .join("\n\n");
     let ask = Question::new(tl!("Check Recipients"), text, tl!("Send Anyway"), Value::Null);
     // The owner saw every reason in this one question: moved, it goes.
     Some(if offers_bcc(&warnings) && !said(params, MOVE_TO_BCC) {
@@ -73,10 +84,11 @@ pub(crate) fn question(app: &mut MailApp, params: &Value) -> Option<Question> {
 pub(crate) const ASKED_ABOUT: &str = "recipientsAskedAbout";
 
 /// What the owner's question about the message `params` name is asked about, as
-/// [`ASKED_ABOUT`] holds it: its recipient lines ([`snapshot`]) and its warnings.
+/// [`ASKED_ABOUT`] holds it: its recipient lines ([`snapshot`]), its warnings, and whether it had no
+/// subject.
 pub(crate) fn asked_about(app: &mut MailApp, params: &Value) -> Value {
     let warnings: Vec<Value> = app.session.send_warnings(params).iter().map(SendWarning::json).collect();
-    json!({"lines": snapshot(app, params), "warnings": warnings})
+    json!({"lines": snapshot(app, params), "warnings": warnings, "noSubject": no_subject(app, params)})
 }
 
 /// The recipient lines of the message `params` name, as a question remembers them.
@@ -93,7 +105,8 @@ pub(crate) fn settle(app: &mut MailApp, mut params: Value) -> Value {
     let Some(asked) = params.as_object_mut().and_then(|map| map.remove(ASKED_ABOUT)) else { return params };
     let shown = asked.get("warnings").and_then(Value::as_array).cloned().unwrap_or_default();
     let changed = asked.get("lines").is_none_or(|lines| snapshot(app, &params) != *lines)
-        || app.session.send_warnings(&params).iter().any(|w| !shown.contains(&w.json()));
+        || app.session.send_warnings(&params).iter().any(|w| !shown.contains(&w.json()))
+        || (no_subject(app, &params) && asked.get("noSubject").and_then(Value::as_bool) != Some(true));
     if changed && let Some(map) = params.as_object_mut() {
         map.remove(CONFIRMED);
         map.remove(MOVE_TO_BCC);

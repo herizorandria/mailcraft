@@ -13279,6 +13279,11 @@ msgstr "アラームなし"
 msgid "No Send/Receive is running"
 msgstr "送受信は実行されていません"
 
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+msgid "No Subject"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -25219,6 +25224,16 @@ msgstr "このメッセージには MailCraft が読み込む数より多くの�
 msgid "This message has more recipients than MailCraft checks: only the first one was looked at."
 msgid_plural "This message has more recipients than MailCraft checks: only the first {n} were looked at."
 msgstr[0] "このメッセージの宛先は MailCraft が確認できる数を超えているため、最初の {n} 件のみを確認しました。"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+msgid "This message has no subject."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+msgid "This message has no subject. Send it anyway?"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/view.rs

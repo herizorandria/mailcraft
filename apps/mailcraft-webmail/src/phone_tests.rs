@@ -164,7 +164,14 @@ fn a_phone_goes_on_with_a_draft_and_files_many_at_once() {
     };
     let (vola, rado) = (sign_in(b"email=vola%40example.org&password=secret-2"), sign_in(b"email=rado%40example.org&password=secret-1"));
     let text = |r: &Response| String::from_utf8_lossy(&r.body).into_owned();
-    let get = |who: &str, path: &str| g.handle(&ask("GET", path, &[("cookie", who), ("accept-language", "fr")], b""));
+    let get = |who: &str, path: &str| {
+        g.handle(&ask(
+            "GET",
+            path,
+            &[("cookie", who), ("user-agent", "Mozilla/5.0 (Linux; Android 16) Mobile Safari/537.36"), ("accept-language", "fr")],
+            b"",
+        ))
+    };
     let post = |path: &str, body: &str| g.handle(&ask("POST", path, &[("cookie", &vola), HERE, ("accept-language", "fr")], body.as_bytes()));
     let write = |fields: &[(&str, &str)], file: bool| {
         let mut form: String = fields.iter().map(|(n, v)| format!("--XX\r\nContent-Disposition: form-data; name=\"{n}\"\r\n\r\n{v}\r\n")).collect();
@@ -200,6 +207,14 @@ fn a_phone_goes_on_with_a_draft_and_files_many_at_once() {
     // The page of the one that went says so, and loses nothing that was written.
     let late = write(&[("about", &first), ("how", "edit"), ("to", "vola@example.org"), ("subject", "x"), ("text", "Pas perdu")], false);
     assert!(late.status == 422 && text(&late).contains("Pas perdu") && text(&late).contains("no longer there"), "{}", text(&late));
+
+    // Without a subject, it is asked about first, and nothing goes; another mistake is no yes to that.
+    let bare = [("to", "vola@example.org"), ("text", "Sans objet")];
+    let asked = write(&bare, false);
+    assert!(asked.status == 422 && text(&asked).contains("no subject") && text(&asked).contains("name=\"bare\""), "{}", text(&asked));
+    let wrong = write(&[("to", "vola"), ("text", "Sans objet")], false);
+    assert!(wrong.status == 422 && !text(&wrong).contains("name=\"bare\""), "{}", text(&wrong));
+    assert_eq!(write(&[bare[0], bare[1], ("bare", "1")], false).status, 303);
 
     // Sent, with a blind copy nobody is told of, and the draft goes.
     let form = [

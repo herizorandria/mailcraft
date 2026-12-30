@@ -13363,6 +13363,11 @@ msgstr "Brez opomnika"
 msgid "No Send/Receive is running"
 msgstr "Pošlji/prejmi se ne izvaja"
 
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+msgid "No Subject"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -25393,6 +25398,16 @@ msgstr[0] "To sporočilo ima več prejemnikov, kot jih MailCraft preveri: prever
 msgstr[1] "To sporočilo ima več prejemnikov, kot jih MailCraft preveri: preverjena sta bila samo prva {n}."
 msgstr[2] "To sporočilo ima več prejemnikov, kot jih MailCraft preveri: preverjeni so bili samo prvi {n}."
 msgstr[3] "To sporočilo ima več prejemnikov, kot jih MailCraft preveri: preverjenih je bilo samo prvih {n}."
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+msgid "This message has no subject."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+msgid "This message has no subject. Send it anyway?"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/view.rs

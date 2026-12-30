@@ -108,6 +108,7 @@ fn alt_s_in_a_message_window_sends_on_windows_with_any_letter() {
     for text in ["s", "ы"] {
         let mut h = window();
         let (compose, _) = written(&mut h);
+        h.state_mut().execute("compose.set", json!({"compose": compose, "subject": "Plans"})).unwrap();
         alt_s(&mut h, OperatingSystem::Windows, text);
         assert!(gone(&h, compose), "Alt+S with {text:?} did not send");
     }
@@ -155,6 +156,7 @@ fn option_s_with_no_field_focused_in_a_message_window_still_sends_where_alt_s_is
     let mut h = window();
     let (compose, _) = written(&mut h);
     unfocus(&mut h);
+    h.state_mut().execute("compose.set", json!({"compose": compose, "subject": "Plans"})).unwrap();
     alt_s(&mut h, OperatingSystem::Mac, "ß");
     assert!(gone(&h, compose), "the message was not sent");
 }

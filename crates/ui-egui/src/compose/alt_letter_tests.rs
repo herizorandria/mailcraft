@@ -5,6 +5,7 @@
 
 use egui::os::OperatingSystem;
 use egui::{Event, Key, Modifiers};
+use serde_json::json;
 
 use super::tests::{Window, writing};
 
@@ -43,6 +44,7 @@ fn alt_s_sends_on_windows_and_linux_whatever_text_comes_with_it() {
     for os in [OperatingSystem::Windows, OperatingSystem::Nix] {
         for text in [None, Some("s"), Some("S"), Some("ы")] {
             let mut h = writing();
+            h.state_mut().execute("compose.set", json!({"subject": "Plans"})).unwrap();
             let one = h.state().session.composing_count();
             alt_s(&mut h, os, text);
             assert!(sent(&h, one), "Alt+S with {text:?} on {os:?} did not send");
@@ -54,6 +56,7 @@ fn alt_s_sends_on_windows_and_linux_whatever_text_comes_with_it() {
 #[test]
 fn option_s_in_the_browser_on_a_mac_with_no_field_having_the_keyboard_still_sends() {
     let mut h = writing();
+    h.state_mut().execute("compose.set", json!({"subject": "Plans"})).unwrap();
     if let Some(id) = h.ctx.memory(|m| m.focused()) {
         h.ctx.memory_mut(|m| m.surrender_focus(id));
     }

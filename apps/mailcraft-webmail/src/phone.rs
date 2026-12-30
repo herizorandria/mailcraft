@@ -902,13 +902,14 @@ impl Phone<'_> {
 
     /// The page a message is written on; `no`: why it hasn't gone.
     pub fn writing(&self, about: &str, how: &str, m: &Message, files: &[String], no: Option<&str>) -> Response {
-        let page = self.sheet(about, how, m, files, no.map(|no| (true, no)), true);
+        let page = self.sheet(about, how, m, files, no.map(|no| (true, no)), true, false);
         Response { status: if no.is_some() { 422 } else { 200 }, ..page }
     }
 
     /// The same, with something said above it (`true`: that it went wrong), and with the signature
-    /// ticked or not.
-    fn sheet(&self, about: &str, how: &str, m: &Message, files: &[String], said: Option<(bool, &str)>, sign: bool) -> Response {
+    /// ticked or not; `bare`: it says that there is no subject, and Send is then the yes to that.
+    #[allow(clippy::too_many_arguments)]
+    fn sheet(&self, about: &str, how: &str, m: &Message, files: &[String], said: Option<(bool, &str)>, sign: bool, bare: bool) -> Response {
         let list = |l: &[Address]| {
             escape(
                 &l.iter()
@@ -943,6 +944,10 @@ impl Phone<'_> {
             self.say("Message", "Message"),
             escape(&m.body.text),
         ));
+        // (Said above: sent again as it is, it goes.)
+        if bare {
+            main.push_str("<input type=\"hidden\" name=\"bare\" value=\"1\">");
+        }
         if !files.is_empty() {
             main.push_str(&format!("<div class=\"files\"><a>{}{}</a></div>", icon("attach"), escape(&files.join(", "))));
         }
@@ -990,7 +995,7 @@ impl Phone<'_> {
         // (Written elsewhere with its look, it most likely has its signature too.)
         let note =
             self.say("Ce brouillon a une mise en forme. Ici, seul son texte est gardé.", "This draft has formatting. Only its text is kept here.");
-        Ok(self.sheet(id, "edit", &m, &files, styled.then_some((false, note)), !styled))
+        Ok(self.sheet(id, "edit", &m, &files, styled.then_some((false, note)), !styled, false))
     }
 
     fn signature(&self) -> Option<Signature> {
@@ -1057,7 +1062,7 @@ impl Phone<'_> {
                         "Le brouillon d'origine n'est plus là. Vérifiez qu'il n'est pas déjà parti, et ajoutez de nouveau les pièces jointes.",
                         "The draft is no longer there. Check that it hasn't been sent already, and add the attachments again.",
                     );
-                    return Ok(Response { status: 422, ..self.sheet("", "", &m, &[], Some((true, why)), sign) });
+                    return Ok(Response { status: 422, ..self.sheet("", "", &m, &[], Some((true, why)), sign, false) });
                 }
                 Ok(_) => return Err(No::NotFound),
                 Err(e) => return Err(e),
@@ -1083,6 +1088,20 @@ impl Phone<'_> {
         let good = |a: &Address| a.email.split_once('@').is_some_and(|(n, d)| !n.is_empty() && !d.is_empty());
         if m.to.is_empty() || !m.to.iter().chain(&m.cc).chain(&m.bcc).all(good) {
             return Ok(self.writing(&about, &how, &m, &carried, Some(self.say("Vérifiez les adresses.", "Check the addresses."))));
+        }
+        // Without a subject it is asked about first: Send again, on the page that says so, is the yes.
+        if m.subject.trim().is_empty() && field("bare") != "1" {
+            let ask = self.say(
+                "Ce message n'a pas d'objet. Écrivez-en un, ou appuyez encore sur Envoyer pour l'envoyer sans objet.",
+                "This message has no subject. Write one, or press Send again to send it without.",
+            );
+            let again = if m.attachments.len() > carried.len() {
+                self.say(" Ajoutez de nouveau les pièces jointes.", " Add the attachments again.")
+            } else {
+                ""
+            };
+            let page = self.sheet(&about, &how, &m, &carried, Some((true, &format!("{ask}{again}"))), sign, true);
+            return Ok(Response { status: 422, ..page });
         }
         // (What goes back on the page, when it hasn't gone, is what was written.)
         let written = m.clone();
@@ -1169,7 +1188,7 @@ impl Phone<'_> {
 
     /// Keep `m` in Drafts, on the server, in place of the draft it was: any program goes on with it.
     fn save(&mut self, about: &str, how: &str, m: &Message, carried: &[String], sign: bool) -> Made {
-        let no = |p: &Self, why: &'static str| Ok(Response { status: 422, ..p.sheet(about, how, m, carried, Some((true, why)), sign) });
+        let no = |p: &Self, why: &'static str| Ok(Response { status: 422, ..p.sheet(about, how, m, carried, Some((true, why)), sign, false) });
         let Some(drafts) = self.role("drafts")? else {
             return no(self, self.say("Il n'y a pas de dossier Brouillons.", "There is no Drafts folder."));
         };

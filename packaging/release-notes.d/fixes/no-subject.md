@@ -1,0 +1,1 @@
+- A message without a subject is asked about before it goes, on a computer and on a phone: *Send Anyway* sends it, *Cancel* goes back to it.
