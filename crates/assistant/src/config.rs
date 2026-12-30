@@ -59,12 +59,22 @@ pub struct Config {
     pub language: String,
     /// Answers are read aloud, by the system's own voice.
     pub speak: bool,
+    /// A long message or a conversation is summed up by itself once it is open: each one opened
+    /// is then sent to the provider.
+    pub summaries: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        let mut c =
-            Config { enabled: false, base: String::new(), model: String::new(), voice_model: String::new(), language: String::new(), speak: false };
+        let mut c = Config {
+            enabled: false,
+            base: String::new(),
+            model: String::new(),
+            voice_model: String::new(),
+            language: String::new(),
+            speak: false,
+            summaries: false,
+        };
         if let Some(first) = PRESETS.first() {
             c.take(first);
         }

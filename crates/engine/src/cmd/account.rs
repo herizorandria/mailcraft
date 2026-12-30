@@ -1722,6 +1722,7 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
         keep_since,
         device,
         gmail_moves,
+        renames: super::folder_rename::waiting(&s.mailbox, account),
         ..Default::default()
     })
 }
@@ -1869,7 +1870,7 @@ pub fn unpushed(s: &Session, account: Id) -> usize {
     if s.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Zimbra) {
         return 0;
     }
-    remote_ops(s, account, 0, false).1 + place_ops(s, account, 0).1
+    remote_ops(s, account, 0, false).1 + place_ops(s, account, 0).1 + super::folder_rename::waiting(&s.mailbox, account).len()
 }
 
 /// How many of [`unpushed`] are copies of sent messages for the server's mailbox for sent mail.
@@ -1904,6 +1905,7 @@ pub fn waiting_changes(s: &Session, account: Id) -> HashSet<String> {
         out.extend(super::graph_drafts::waiting(mb, account).map(|(m, d)| format!("draft {} {}", m.id, d.saves)));
     } else {
         out.extend(remote_ops(s, account, MOST, false).0.iter().map(|op| format!("{op:?}")));
+        out.extend(super::folder_rename::waiting(mb, account).iter().take(MOST).map(|op| format!("{op:?}")));
     }
     out.extend(mb.queued.iter().filter_map(|q| match q {
         Queued::PlaceMessage { account: a, message, marker, .. } if *a == account && !sent_copy(marker) => Some(format!("place {message}")),
@@ -2521,6 +2523,7 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
         }
     }
     counts.took.extend(super::made_after(mb, last));
+    super::folder_rename::finished(mb, account, &result.renamed, &result.rename_refused);
     // No mailbox for a copy to come down from.
     for moved in result.moved.iter().filter(|m| m.gone) {
         if mb.folder(moved.to_folder).is_some_and(|f| f.remote.is_empty()) {
@@ -3758,7 +3761,7 @@ fn adopt_listed(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, listed:
     //   no mail but what waits to go up;
     // - the walk ends where the level above is followed by the parent's own parent here, or at
     //   the top of both trees.
-    // Folder moves here aren't made on the server, so the trees can differ: then nothing is tied.
+    // A folder move here may not be on the server (yet), so the trees can differ: then nothing is tied.
     // A level two parents would stand for, or a parent standing for two levels, is tied to neither.
     let mut stands: Vec<(&str, Id)> = Vec::new();
     let mut holding: Option<HashSet<Id>> = None;
@@ -3836,7 +3839,9 @@ fn adopt_listed(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, listed:
                     here.holds_only = f.holds_only && !has_mail.contains(&id);
                 }
                 let Some(here) = find(mb, &at, id).and_then(|i| mb.folders.get(i)) else { continue };
-                if here.kind != FolderKind::Custom {
+                // (One the owner moved or renamed keeps the place and the name it has here: the server is
+                // told at the end of the run.)
+                if here.kind != FolderKind::Custom || here.to_move || here.to_rename {
                     continue;
                 }
                 let mut local_parent = here.parent;

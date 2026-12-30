@@ -98,8 +98,8 @@ fn in_the_subject() -> Window {
     h
 }
 
-/// Tab from the Subject goes straight into the body (there is no Bcc link: Cc and Bcc are
-/// switched in Options › Show Fields); the Tab that arrives there types no tab.
+/// Tab from the Subject goes straight into the body (the Cc and Bcc links are on the To line, and
+/// the keyboard passes them by); the Tab that arrives there types no tab.
 #[test]
 fn tab_from_the_subject_enters_the_body_without_a_tab() {
     let mut h = in_the_subject();

@@ -110,6 +110,7 @@ mod folder_new_tests;
 mod folder_order_tests;
 #[cfg(test)]
 mod folder_properties_tests;
+mod folder_rename;
 pub mod followup;
 #[cfg(test)]
 mod followup_tests;

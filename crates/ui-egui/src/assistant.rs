@@ -17,7 +17,7 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 
 use egui::{Align, Key, Layout, Margin, RichText, Sense, Stroke, TextEdit, Ui, vec2};
-use mailcraft_assistant::{Action, Config, Endpoint, Event, Failure, PRESETS, PlanLine, Secret};
+use mailcraft_assistant::{Action, Config, Endpoint, Event, Failure, PRESETS, PlanLine, Secret, summary};
 use serde_json::{Value, json};
 
 use crate::theme::{Tokens, medium, regular, semibold};
@@ -74,7 +74,12 @@ pub struct Host {
     pub speak: Option<Box<SpeakFn>>,
     /// The models a provider has.
     pub models: Box<dyn Fn(Endpoint) -> Receiver<Result<Vec<String>, Failure>>>,
+    /// Sum up a message or a conversation ([`crate::summary`]).
+    pub summarize: Box<SummarizeFn>,
 }
+
+/// Sum up what is asked, at the provider named.
+pub type SummarizeFn = dyn Fn(Endpoint, summary::Ask) -> Receiver<Result<Vec<summary::Line>, Failure>>;
 
 /// One line of the conversation.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -166,7 +171,7 @@ impl State {
 }
 
 /// Why a request came to nothing, in the owner's language.
-fn failure(f: &Failure) -> String {
+pub(crate) fn failure(f: &Failure) -> String {
     match f {
         Failure::KeyRefused => tl!("The provider refused the key. Check it in the assistant's settings.").into(),
         Failure::TooMany => tl!("The provider's limit for your plan is reached. Wait a minute, then ask again.").into(),
@@ -337,6 +342,27 @@ fn stop(app: &mut MailApp) {
     if let Some(running) = &app.assistant.running {
         running.stop.store(true, Ordering::Relaxed);
     }
+}
+
+/// The provider with its key, for a request beside the panel; `None` while the key is being read.
+/// An error where the assistant isn't set up.
+pub(crate) fn endpoint(app: &mut MailApp) -> Result<Option<Endpoint>, String> {
+    let config = app.ui.assistant.clone();
+    if !config.enabled || !config.is_safe() {
+        return Err(tl!("Set the assistant up first.").into());
+    }
+    poll_key(app);
+    match &app.assistant.key {
+        KeyState::Read(key) if key.as_str().is_empty() && !config.is_local() => Err(tl!("Set the assistant up first.").into()),
+        KeyState::Read(key) => Ok(Some(config.with_key(key))),
+        _ => Ok(None),
+    }
+}
+
+/// Open the panel on the page the assistant is set up on.
+pub(crate) fn open_setup(app: &mut MailApp) {
+    app.assistant.open = true;
+    app.assistant.setup = true;
 }
 
 fn ask(app: &mut MailApp, said: Said) -> Result<(), String> {
@@ -864,6 +890,8 @@ fn setup(app: &mut MailApp, ui: &mut Ui) {
         }
     });
 
+    ui.checkbox(&mut c.summaries, tl!("Summarize long messages and conversations when I open them"));
+
     ui.add_space(4.0);
     let (fill, _) = t.notice(t.accent);
     egui::Frame::NONE.fill(fill).corner_radius(6.0).inner_margin(Margin::same(10)).show(ui, |ui| {
@@ -875,6 +903,10 @@ fn setup(app: &mut MailApp, ui: &mut Ui) {
             )
         };
         ui.add(egui::Label::new(RichText::new(text).font(regular(12.0)).color(t.text)).wrap());
+        if c.summaries && !c.is_local() {
+            let text = tl!("With summaries on, each long message or conversation you open is sent to it too, without asking.");
+            ui.add(egui::Label::new(RichText::new(text).font(regular(12.0)).color(t.text)).wrap());
+        }
     });
     ui.label(small(tl!("Sending, deleting for good and changing settings always wait for your click.")));
 

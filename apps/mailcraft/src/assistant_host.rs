@@ -9,7 +9,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use mailcraft_assistant::{Answer, Backend, Call, Event, Failure, Listener, PlanLine, Secret, Transport, audio, take_turn, turn};
+use mailcraft_assistant::{Answer, Backend, Call, Event, Failure, Listener, PlanLine, Secret, Transport, audio, summary, take_turn, turn};
 use mailcraft_net::https;
 use mailcraft_ui_egui::ControlRequest;
 use mailcraft_ui_egui::assistant::{Host, Job, Recording, Said, SpeakFn};
@@ -23,7 +23,7 @@ const PATIENCE: Duration = Duration::from_secs(180);
 const WINDOW: Duration = Duration::from_secs(75);
 
 pub fn host(ctx: &egui::Context) -> Host {
-    let (run_ctx, record_ctx, models_ctx) = (ctx.clone(), ctx.clone(), ctx.clone());
+    let (run_ctx, record_ctx, models_ctx, summary_ctx) = (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone());
     Host {
         run: Box::new(move |job| {
             let ctx = run_ctx.clone();
@@ -35,6 +35,9 @@ pub fn host(ctx: &egui::Context) -> Host {
         record: Some(Box::new(move || Box::new(Microphone::start(&record_ctx)))),
         speak: super::speech::can().then(|| Box::new(super::speech::say) as Box<SpeakFn>),
         models: Box::new(move |to| super::background(&models_ctx, "assistant models", move || turn::models(&Net, &to))),
+        summarize: Box::new(move |to, ask| {
+            super::background(&summary_ctx, "assistant summary", move || summary::summarize(&Net, &to, &ask, &AtomicBool::new(false)))
+        }),
     }
 }
 

@@ -184,10 +184,50 @@ fn suggestions(ctx: &egui::Context, s: &mailcraft_engine::Session, id: egui::Id,
     found
 }
 
-/// A recipient line, with the recipient suggestions under it ([`recipient_line`]).
-fn recipient_field(app: &mut MailApp, ui: &mut Ui, key: &str, label: &str, text: &str, label_width: f32, focus: bool) {
+/// The space around the words of a link at the end of the To line ([`line_links`]).
+const LINK_PAD: f32 = 6.0;
+
+/// The links that open the Cc and Bcc lines, at the far end of the To line's `at`: those in
+/// `links` (the line's key and its label), and the one clicked. Also `at` without their room.
+/// The keyboard passes them by, so that Tab still goes from To to the line under it.
+fn line_links(app: &mut MailApp, ui: &Ui, at: Rect, links: &[(&'static str, &'static str)]) -> (Rect, Option<&'static str>) {
+    let t = Tokens::get(ui.ctx());
+    let (mut end, mut clicked) = (at.max.x, None);
+    for &(key, label) in links.iter().rev() {
+        let width = ui.painter().layout_no_wrap(label.to_owned(), regular(12.0), t.text_dim).size().x + 2.0 * LINK_PAD;
+        let link = Rect::from_min_max(pos2((end - width).max(at.min.x), at.min.y), pos2(end, at.max.y));
+        end = link.min.x;
+        let (hit, hint) = if key == "cc" { ("composeAddCc", tl!("Show Cc")) } else { ("composeAddBcc", tl!("Show Bcc")) };
+        app.hit.add(hit, 0, link);
+        let resp = ui.interact(link, ui.scope_id().with(hit), Sense::CLICK).on_hover_text(hint).on_hover_cursor(egui::CursorIcon::PointingHand);
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+        if resp.hovered() {
+            ui.painter().rect_filled(link, 4.0, t.hover);
+        }
+        ui.painter().text(link.center(), Align2::CENTER_CENTER, label, regular(12.0), if resp.hovered() { t.text } else { t.text_dim });
+        if resp.clicked() {
+            clicked = Some(key);
+        }
+    }
+    (Rect::from_min_max(at.min, pos2(end, at.max.y)), clicked)
+}
+
+/// A recipient line, with the recipient suggestions under it ([`recipient_line`]), and at its end
+/// `links` to the lines not shown ([`line_links`]): the one clicked.
+#[allow(clippy::too_many_arguments)]
+fn recipient_field(
+    app: &mut MailApp,
+    ui: &mut Ui,
+    key: &str,
+    label: &str,
+    text: &str,
+    label_width: f32,
+    focus: bool,
+    links: &[(&'static str, &'static str)],
+) -> Option<&'static str> {
     let id = header_id(app.session.compose_id().unwrap_or_default(), key);
     let at = line(ui, label, label_width);
+    let (at, clicked) = line_links(app, ui, at, links);
     let mut buf = text.to_string();
     let edit = line_edit(&mut buf, id, tl!("Names or addresses, separated by ;"), at.width());
     let layout = egui::Layout::centered_and_justified(egui::Direction::TopDown);
@@ -202,6 +242,7 @@ fn recipient_field(app: &mut MailApp, ui: &mut Ui, key: &str, label: &str, text:
     if out.accepted.is_some() || out.text_edit.response.changed() {
         let _ = app.execute("compose.set", json!({ key: buf }));
     }
+    clicked
 }
 
 /// What the window shows of the message being written besides its body (copied out of the
@@ -717,20 +758,28 @@ fn header_fields(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
         });
         ui.painter().line_segment([pos2(r.min.x + 16.0, r.max.y), pos2(r.max.x - 12.0, r.max.y)], Stroke::new(1.0, t.border));
     }
-    // Cc and Bcc are shown when asked for (Options › Show Fields), when the message has such
-    // recipients, or while the line is edited.
+    // Cc and Bcc are shown when asked for (Options › Show Fields, for every message; the links at
+    // the end of the To line, for this one), when the message has such recipients, or while the
+    // line is edited.
     let compose = app.session.compose_id().unwrap_or_default();
-    let show_cc = app.ui.show_cc || !c.cc.is_empty() || ui.memory(|m| m.has_focus(header_id(compose, "cc")));
-    let show_bcc = app.ui.show_bcc || !c.bcc.is_empty() || ui.memory(|m| m.has_focus(header_id(compose, "bcc")));
-    for (key, label, text, show) in [("to", to, &c.to, true), ("cc", cc, &c.cc, show_cc), ("bcc", bcc, &c.bcc, show_bcc)] {
-        if !show {
-            continue;
+    let shown = |ui: &Ui, key: &str, always: bool, text: &str| {
+        let id = header_id(compose, key);
+        always || !text.is_empty() || ui.memory(|m| m.has_focus(id)) || ui.data(|d| d.get_temp::<bool>(id.with("opened"))).unwrap_or(false)
+    };
+    let lines = [("cc", cc, &c.cc, shown(ui, "cc", app.ui.show_cc, &c.cc)), ("bcc", bcc, &c.bcc, shown(ui, "bcc", app.ui.show_bcc, &c.bcc))];
+    let links: Vec<_> = lines.iter().filter(|(.., show)| !show).map(|&(key, label, ..)| (key, label)).collect();
+    let opened = recipient_field(app, ui, "to", to, &c.to, label_width, focus_to, &links);
+    if let Some(key) = opened {
+        ui.data_mut(|d| d.insert_temp(header_id(compose, key).with("opened"), true));
+    }
+    for (key, label, text, show) in lines {
+        if show || opened == Some(key) {
+            recipient_field(app, ui, key, label, text, label_width, opened == Some(key), &[]);
         }
-        recipient_field(app, ui, key, label, text, label_width, key == "to" && focus_to);
     }
     // Shown once Direct Replies To sets it, and if the owner empties it while editing it.
     if !c.reply_to.is_empty() || ui.memory(|m| m.has_focus(header_id(compose, "replyTo"))) {
-        recipient_field(app, ui, "replyTo", reply_to, &c.reply_to, label_width, false);
+        recipient_field(app, ui, "replyTo", reply_to, &c.reply_to, label_width, false, &[]);
     }
     subject_field(app, ui, subject, &c.subject, label_width);
 }

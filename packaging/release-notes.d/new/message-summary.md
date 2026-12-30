@@ -1,0 +1,1 @@
+- A long message or a conversation can be summed up in a few lines above it, with what you are asked to do, by the assistant you set up. It is done when you press Summarize, or by itself if you turn that on. Three buttons beside it prepare a reply, make tasks or add a meeting to the calendar.

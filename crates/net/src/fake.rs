@@ -1087,6 +1087,28 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                     reply.extend(format!("{tag} OK made\r\n").bytes());
                 }
             }
+            "RENAME" => {
+                let names = words(args);
+                let (old, new) = (names.first().cloned().unwrap_or_default(), names.get(1).cloned().unwrap_or_default());
+                let under = format!("{old}{}", world.delimiter.unwrap_or('/'));
+                if new.is_empty() || world.mailboxes.iter().any(|m| m.raw == new) {
+                    reply.extend(format!("{tag} NO [ALREADYEXISTS] there is such a mailbox\r\n").bytes());
+                } else if !world.mailboxes.iter().any(|m| m.raw == old) {
+                    reply.extend(format!("{tag} NO [NONEXISTENT] no such mailbox\r\n").bytes());
+                } else {
+                    for m in &mut world.mailboxes {
+                        if m.raw == old || m.raw.starts_with(&under) {
+                            m.raw = format!("{new}{}", &m.raw[old.len()..]);
+                        }
+                    }
+                    reply.extend(format!("{tag} OK renamed\r\n").bytes());
+                }
+            }
+            "UNSUBSCRIBE" => {
+                let name = words(args).into_iter().next().unwrap_or_default();
+                world.subscribed.retain(|n| *n != name);
+                reply.extend(format!("{tag} OK done\r\n").bytes());
+            }
             "SUBSCRIBE" => {
                 let name = words(args).into_iter().next().unwrap_or_default();
                 world.subscribed.push(name);

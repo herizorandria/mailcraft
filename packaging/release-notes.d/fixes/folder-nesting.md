@@ -1,0 +1,1 @@
+- A folder dragged onto the middle of another in the folder pane goes into it, and dragged onto its account's name it comes back out to the top level; near the edge of a row it still changes the order.

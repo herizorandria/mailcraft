@@ -72,6 +72,16 @@ msgstr "„{line}” nie jest odpowiedzią IMAP"
 msgid "\"{line}\" is not an SMTP reply"
 msgstr "„{line}” nie jest odpowiedzią SMTP"
 
+#. why a mail server couldn't be used
+#: crates/net/src/rename.rs
+msgid "\"{name}\" couldn't be renamed or moved on the server: it has another folder of that name there"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/rename.rs
+msgid "\"{name}\" couldn't be renamed or moved on the server: it stays there as it was"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -101,6 +111,11 @@ msgstr "„{name}” należy do serii. Czy chodzi tylko o wystąpienie z dnia {d
 #, fuzzy
 msgid "\"{name}\" isn't a category kept on this computer only"
 msgstr "„{name}” nie jest kategorią przechowywaną tylko na tym komputerze"
+
+#. why a mail server couldn't be used
+#: crates/net/src/rename.rs
+msgid "\"{name}\" keeps its name and its place on the server: it is one of the server's own folders"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -1530,6 +1545,11 @@ msgid ""
 msgstr ""
 "Dodaj do\n"
 "ulubionych"
+
+#. interface
+#: crates/ui-egui/src/summary.rs
+msgid "Add to Calendar"
+msgstr ""
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/ribbon.rs
@@ -5094,13 +5114,13 @@ msgid "Couldn't bring \"{name}\" up to date"
 msgstr "Nie udało się zaktualizować „{name}”"
 
 #. why a mail server couldn't be used
-#: crates/net/src/push.rs
+#: crates/net/src/push.rs crates/net/src/rename.rs
 #, fuzzy
 msgid "Couldn't bring \"{name}\" up to date: the folder is not on the server"
 msgstr "Nie udało się zaktualizować „{name}”: folderu nie ma na serwerze"
 
 #. why a mail server couldn't be used
-#: crates/net/src/push.rs
+#: crates/net/src/push.rs crates/net/src/rename.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't bring the server up to date"
 msgstr "Nie udało się zaktualizować serwera"
@@ -5190,7 +5210,7 @@ msgid "Couldn't make a folder on the server: it has no usable name"
 msgstr "Nie udało się utworzyć folderu na serwerze: folder nie ma nazwy nadającej się do użycia"
 
 #. why a mail server couldn't be used
-#: crates/net/src/push.rs
+#: crates/net/src/push.rs crates/net/src/rename.rs
 #, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server"
 msgstr "Nie udało się utworzyć folderu „{name}” na serwerze"
@@ -5284,6 +5304,11 @@ msgstr "Nie udało się odczytać rozmiarów wiadomości w folderze „{name}”
 #, fuzzy
 msgid "Couldn't reconnect to carry on with \"{name}\""
 msgstr "Nie udało się ponownie połączyć, aby kontynuować pracę z „{name}”"
+
+#. why a mail server couldn't be used
+#: crates/net/src/rename.rs
+msgid "Couldn't rename or move \"{name}\" on the server"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
@@ -8784,7 +8809,7 @@ msgid "Help"
 msgstr "Pomoc"
 
 #. interface
-#: crates/ui-egui/src/reading/warnings.rs
+#: crates/ui-egui/src/reading/warnings.rs crates/ui-egui/src/summary.rs
 #, fuzzy
 msgid "Hide"
 msgstr "Ukryj"
@@ -9122,6 +9147,11 @@ msgstr "Jeśli mogą jeszcze wrócić (z kopii zapasowej, dysku w chmurze lub in
 #, fuzzy
 msgid "If this is your usual {service} password, {service} wants an app password instead: make one on its security page (the steps are below), then paste it here."
 msgstr "Jeśli to Twoje zwykłe hasło do {service}, {service} wymaga zamiast niego hasła aplikacji: utwórz je na stronie zabezpieczeń (kroki są poniżej), a następnie wklej tutaj."
+
+#. interface
+#: crates/ui-egui/src/summary.rs
+msgid "If this message sets a meeting or a date, put it in my calendar with its time and place. If it doesn't, say so."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -11614,10 +11644,20 @@ msgid "Mailbox Encryption"
 msgstr "Szyfrowanie skrzynki pocztowej"
 
 #. interface
+#: crates/ui-egui/src/summary.rs
+msgid "Make Tasks"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Make a signature with New."
 msgstr "Utwórz podpis przyciskiem Nowy."
+
+#. interface
+#: crates/ui-egui/src/summary.rs
+msgid "Make a task for each thing this message asks me to do, with its deadline if there is one. If it asks nothing, say so."
+msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -16050,6 +16090,16 @@ msgid "Preferences"
 msgstr "Preferencje"
 
 #. interface
+#: crates/ui-egui/src/summary.rs
+msgid "Prepare a Reply"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/summary.rs
+msgid "Prepare a reply to this message, in my usual style. Leave it open for me to read, and don't send it."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/assistant.rs
 msgid "Preparing a plan"
 msgstr ""
@@ -19305,8 +19355,8 @@ msgstr "Skrzynki i kalendarze udostępnione: brak pozwolenia ({why})"
 msgid "Shared mailboxes and calendars: waiting for your permission"
 msgstr "Skrzynki i kalendarze udostępnione: oczekiwanie na Twoją zgodę"
 
-#. android, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/engine/src/cmd/calendar/share.rs
+#. android, interface, ribbon location
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/engine/src/cmd/calendar/share.rs crates/ui-egui/src/summary.rs
 #, fuzzy
 msgid "Show"
 msgstr "Pokaż"
@@ -19347,8 +19397,8 @@ msgstr ""
 msgid "Show As"
 msgstr "Pokaż jako"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Show Bcc"
 msgstr "Pokaż UDW"
@@ -19359,8 +19409,8 @@ msgstr "Pokaż UDW"
 msgid "Show Calendar"
 msgstr "Pokaż kalendarz"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Show Cc"
 msgstr "Pokaż DW"
@@ -20847,6 +20897,21 @@ msgstr "Zasugeruj odbiorców"
 msgid "Suggestions"
 msgstr "Sugestie"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Summarize long messages and conversations when I open them"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/summary.rs
+msgid "Summarize with the assistant"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/summary.rs
+msgid "Summary"
+msgstr ""
+
 #. date and time, name
 #: crates/i18n/src/date.rs crates/time/src/lib.rs
 #, fuzzy
@@ -21678,7 +21743,7 @@ msgid "The assistant needs the desktop app."
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/assistant.rs
+#: crates/ui-egui/src/assistant.rs crates/ui-egui/src/summary.rs
 msgid "The assistant stopped unexpectedly."
 msgstr ""
 
@@ -25767,6 +25832,11 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "Aby dodać kolejny adres Google, wróć i rozpocznij nową konfigurację konta."
 
 #. interface
+#: crates/ui-egui/src/summary.rs
+msgid "To do: {what}"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -26013,7 +26083,7 @@ msgid "Trusted certificate (SHA-256 fingerprint):"
 msgstr "Zaufany certyfikat (odcisk SHA-256):"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading/encrypted.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/summary.rs
 #, fuzzy
 msgid "Try Again"
 msgstr "Ponów próbę"
@@ -27193,6 +27263,11 @@ msgstr "Magazyn certyfikatów systemu Windows"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "System Windows przechowuje certyfikat i jego klucz prywatny w Twoim magazynie certyfikatów i pyta Cię, zanim MailCraft go użyje."
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "With summaries on, each long message or conversation you open is sent to it too, without asking."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -30562,6 +30637,11 @@ msgstr "nie udało się odczytać pliku .pst: {why}"
 #, fuzzy
 msgid "the .pst file's reader stopped before it was done"
 msgstr "czytnik pliku .pst zatrzymał się przed zakończeniem"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/imap/mod.rs
+msgid "the Inbox can't be renamed"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs

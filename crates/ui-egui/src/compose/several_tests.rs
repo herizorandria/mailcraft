@@ -83,6 +83,43 @@ fn the_cc_switch_is_off_until_turned_on_and_is_kept_between_runs() {
     assert!(h.state_mut().execute("ui.showCc", json!({"value": "on"})).is_err());
 }
 
+/// The links at the end of the To line open the Cc and Bcc lines of that message alone, with the
+/// keyboard in the line opened; a line opened stays while it is empty, and its link goes.
+#[test]
+fn the_links_on_the_to_line_open_cc_and_bcc() {
+    let (mut h, first, second) = two();
+    h.run_steps(3);
+    let at = |h: &Window, name: &str| h.state().hit.rect(name, 0);
+    let click = |h: &mut Window, at: egui::Rect| {
+        let pos = at.center();
+        h.event(egui::Event::PointerMoved(pos));
+        h.step();
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+            h.step();
+        }
+        h.run_steps(2);
+    };
+    let focused = |h: &Window, compose: u64, key: &str| h.ctx.memory(|m| m.has_focus(super::header_id(compose, key)));
+    let (cc, bcc) = (at(&h, "composeAddCc").unwrap(), at(&h, "composeAddBcc").unwrap());
+    assert!(cc.is_positive() && bcc.is_positive() && cc.max.x <= bcc.min.x, "{cc:?} {bcc:?}");
+    click(&mut h, cc);
+    assert!(focused(&h, second, "cc") && at(&h, "composeAddCc").is_none());
+    type_in(&mut h, "ana@lumen.example");
+    let bcc = at(&h, "composeAddBcc").unwrap();
+    click(&mut h, bcc);
+    assert!(focused(&h, second, "bcc") && at(&h, "composeAddBcc").is_none());
+    type_in(&mut h, "bo@lumen.example");
+    let written = h.state().session.composing_by_id(second).unwrap();
+    assert_eq!((written.cc.as_str(), written.bcc.as_str()), ("ana@lumen.example", "bo@lumen.example"));
+    // Neither switch of Options › Show Fields is touched, and the other message keeps its links.
+    assert!(!h.state().ui.show_cc && !h.state().ui.show_bcc);
+    assert!(h.state_mut().session.show_compose(first));
+    crate::windows::compose_window::settle_pane(h.state_mut());
+    h.run_steps(3);
+    assert!(at(&h, "composeAddCc").is_some() && at(&h, "composeAddBcc").is_some());
+}
+
 #[test]
 fn ui_inspect_lists_every_message_being_written() {
     let (mut h, first, second) = two();

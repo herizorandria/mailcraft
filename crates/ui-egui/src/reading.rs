@@ -832,6 +832,7 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
             });
         });
         notes(app, ui, m, &t, pictures);
+        crate::summary::card(app, ui, m, place == Place::Pane);
         attachments(app, ui, m, place, &t);
     });
     select::header(app, ui, place, fields, around.response.rect);

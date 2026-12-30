@@ -203,6 +203,7 @@ mod foreign_sign_in_tests;
 #[cfg_attr(target_arch = "wasm32", path = "mailbox_encryption_none.rs")]
 pub mod mailbox_encryption;
 pub mod signature_files;
+mod summary;
 
 #[cfg(test)]
 mod compose_signing_tests;
@@ -2872,6 +2873,8 @@ pub struct MailApp {
     pub(crate) sync_panel: Option<sync_panel::Panel>,
     /// The assistant's panel and conversation ([`assistant`]).
     pub(crate) assistant: assistant::State,
+    /// The cards that sum up messages.
+    pub(crate) summaries: summary::State,
     /// What runs now was asked for by the owner's own hand: a frame of the window that a press, a
     /// release or a key started, or a file let go over it (#152). Never so for the control
     /// channel, an agent or the background.
@@ -3153,6 +3156,7 @@ impl MailApp {
             logged_problems: Default::default(),
             sync_panel: None,
             assistant: Default::default(),
+            summaries: Default::default(),
             by_hand: false,
             last_error: None,
             refused: None,

@@ -1516,7 +1516,7 @@ const PROJECTS: Id = 1_007;
 const DELETED: Id = 103;
 
 /// The server of [`imap_world`] with a mailbox for deleted mail, and what it can do.
-fn two_way(can_move: bool, uidplus: bool) -> FakeImap {
+pub(crate) fn two_way(can_move: bool, uidplus: bool) -> FakeImap {
     let mut world = imap_world();
     world.mailboxes.push(mailbox("Trash", "\\HasNoChildren \\Trash", 61, Vec::new()));
     (world.can_move, world.uidplus) = (can_move, uidplus);
@@ -1531,7 +1531,7 @@ fn synced_folders_of(imap: &FakeImap) -> Vec<FolderState> {
 }
 
 /// [`synced_folders_of`] a server made by [`two_way`].
-fn synced_folders(imap: &FakeImap) -> Vec<FolderState> {
+pub(crate) fn synced_folders(imap: &FakeImap) -> Vec<FolderState> {
     let folders = synced_folders_of(imap);
     assert_eq!(folders.iter().find(|f| f.remote == "Projects").map(|f| f.id), Some(PROJECTS));
     assert_eq!(folders.iter().find(|f| f.remote == "Trash").map(|f| f.id), Some(DELETED));
@@ -1544,7 +1544,7 @@ fn without(mut folders: Vec<FolderState>, remote: &str, uids: &[u32]) -> Vec<Fol
     folders
 }
 
-fn pushing(imap: &FakeImap, folders: &[FolderState], ops: Vec<RemoteOp>) -> SyncRequest {
+pub(crate) fn pushing(imap: &FakeImap, folders: &[FolderState], ops: Vec<RemoteOp>) -> SyncRequest {
     SyncRequest { ops, ..request(account(Some(imap), None), folders.to_vec()) }
 }
 
@@ -1578,7 +1578,7 @@ fn server_uids(imap: &FakeImap, raw: &str) -> Vec<u32> {
 }
 
 /// How many commands the server got with `text` in them.
-fn sent(imap: &FakeImap, text: &str) -> usize {
+pub(crate) fn sent(imap: &FakeImap, text: &str) -> usize {
     imap.world().sent(text)
 }
 

@@ -1432,6 +1432,12 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
                     (c.whole, c.server.clone(), c.awaiting_listing, c.unlisted, c.unlisted_runs);
                 (f.imap_status, f.theirs) = (c.imap_status, c.theirs);
                 (f.not_here, f.older_there, f.not_opened) = (c.not_here, c.older_there, c.not_opened);
+                // Told to the server or not, the name and the place it goes back to are the ones the
+                // server is to have (one it has already costs nothing).
+                if !f.remote.is_empty() {
+                    f.to_rename |= c.to_rename || f.name != c.name;
+                    f.to_move |= c.to_move || f.parent != c.parent;
+                }
                 kept.push(f);
             }
             (true, None) => kept.push(t),

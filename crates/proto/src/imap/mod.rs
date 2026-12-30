@@ -1464,6 +1464,20 @@ impl<S: Read + Write> Imap<S> {
         self.run(Command::new("SUBSCRIBE").string(raw_name.as_bytes()), &mut ignore).map(|_| ())
     }
 
+    /// UNSUBSCRIBE <mailbox>: the opposite of [`subscribe`](Self::subscribe).
+    pub fn unsubscribe(&mut self, raw_name: &str) -> Result<(), ProtoError> {
+        self.run(Command::new("UNSUBSCRIBE").string(raw_name.as_bytes()), &mut ignore).map(|_| ())
+    }
+
+    /// RENAME <mailbox> <new name>: the mailbox keeps its mail, and what is under it goes along.
+    /// The Inbox is refused unsent: renaming it would move its mail out of it.
+    pub fn rename(&mut self, raw_name: &str, new_raw_name: &str) -> Result<(), ProtoError> {
+        if raw_name.eq_ignore_ascii_case("INBOX") {
+            return Err(ProtoError::Protocol(said!("the Inbox can't be renamed")));
+        }
+        self.run(Command::new("RENAME").string(raw_name.as_bytes()).string(new_raw_name.as_bytes()), &mut ignore).map(|_| ())
+    }
+
     /// APPEND with a literal (handles the `+` continuation).
     pub fn append(&mut self, raw_name: &str, flags: &[&str], message: &[u8]) -> Result<(), ProtoError> {
         self.append_at(raw_name, flags, None, message).map(|_| ())

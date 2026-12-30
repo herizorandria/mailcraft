@@ -218,6 +218,13 @@ pub struct Folder {
     /// or move server-listed child folders here to match the server's listing.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub holds_only: bool,
+    /// The owner renamed it here, and its IMAP server is still to hear of the new name
+    /// ([`crate::sync::RenameFolder`]).
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub to_rename: bool,
+    /// The owner moved it here, and its IMAP server is still to hear of the new place.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub to_move: bool,
 }
 
 const LEAD: [FolderKind; 4] = [FolderKind::Inbox, FolderKind::Drafts, FolderKind::Sent, FolderKind::Deleted];
@@ -2907,10 +2914,20 @@ impl Mailbox {
         self.move_folder_as(id, parent, None)
     }
 
-    /// [`Self::move_folder`], under `name` there when given: the name is checked against the new
-    /// parent's folders only, and nothing changes when the move is refused.
-    pub fn move_folder_as(&mut self, id: Id, parent: Option<Id>, name: Option<&str>) -> Result<(), ModelError> {
-        let mut f = self.folder(id).ok_or(not_found("folder", id))?.clone();
+    /// Whether [`Self::move_folder`] would take the folder `id` to `parent` (`None`: its account's top
+    /// level): the reason when it wouldn't. Nothing changes; for showing where a dragged folder can go.
+    pub fn can_move_folder(&self, id: Id, parent: Option<Id>) -> Result<(), ModelError> {
+        self.check_folder_place(id, parent)?;
+        let f = self.folder(id).ok_or(not_found("folder", id))?;
+        if self.name_taken(f.account, parent, &f.name, Some(id)) {
+            return Err(invalid(format!("a folder named \"{}\" already exists there", f.name)));
+        }
+        Ok(())
+    }
+
+    /// What [`Self::move_folder_as`] asks of the folder and of the place it goes, its name aside.
+    fn check_folder_place(&self, id: Id, parent: Option<Id>) -> Result<(), ModelError> {
+        let f = self.folder(id).ok_or(not_found("folder", id))?;
         if f.kind != FolderKind::Custom || f.server_owned() {
             return Err(invalid(format!("{} can't be moved", f.name)));
         }
@@ -2945,6 +2962,14 @@ impl Mailbox {
                 return Err(invalid("folders are nested too deeply"));
             }
         }
+        Ok(())
+    }
+
+    /// [`Self::move_folder`], under `name` there when given: the name is checked against the new
+    /// parent's folders only, and nothing changes when the move is refused.
+    pub fn move_folder_as(&mut self, id: Id, parent: Option<Id>, name: Option<&str>) -> Result<(), ModelError> {
+        self.check_folder_place(id, parent)?;
+        let mut f = self.folder(id).ok_or(not_found("folder", id))?.clone();
         if let Some(name) = name {
             f.name = clean_name(name).ok_or_else(|| invalid("a folder needs a name"))?;
             if f.name.contains('/') && !self.names_may_hold_slashes(f.account) {
@@ -2972,7 +2997,7 @@ impl Mailbox {
     /// Delete a folder the user made: it moves into Deleted Items with its messages; a folder
     /// already there is removed for good. Returns `true` when it was removed permanently.
     ///
-    /// For an IMAP account none of this is pushed to the mail server (a mailbox there stays, and
+    /// For an IMAP account none of this is pushed (a rename or a move elsewhere is) to the mail server (a mailbox there stays, and
     /// comes back as a folder with the next synchronisation); the changes still waiting to be
     /// pushed out of a removed folder are dropped with it, and a move still waiting into one
     /// becomes a deletion where the server has the message, as for a message removed for good

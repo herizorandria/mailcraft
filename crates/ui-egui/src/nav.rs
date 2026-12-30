@@ -487,6 +487,21 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
     if movable {
         resp.dnd_set_drag_payload(AccountDrag(id));
     }
+    // A folder let go over its account's heading comes out to the account's top level.
+    if let Some(drag) = resp.dnd_hover_payload::<FolderDrag>()
+        && !drag.favorite
+        && goes_into(app, drag.id, id, None)
+    {
+        crate::drag_pointer::note_folder(ui.ctx(), true);
+        ui.painter().rect_stroke(highlight(r), 0.0, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+    }
+    if egui::DragAndDrop::has_payload_of_type::<FolderDrag>(ui.ctx())
+        && let Some(drag) = resp.dnd_release_payload::<FolderDrag>()
+        && !drag.favorite
+        && goes_into(app, drag.id, id, None)
+    {
+        let _ = app.run("folder.move", json!({"id": drag.id, "parent": null}));
+    }
     if ruled {
         let y = r.min.y + 9.5;
         ui.painter().line_segment([pos2(r.min.x + HIGHLIGHT_LEFT, y), pos2(r.max.x - HIGHLIGHT_RIGHT, y)], Stroke::new(1.0, t.border));
@@ -640,6 +655,34 @@ fn drop_before(peers: &[Id], dragged: Id, target: Id, upper: bool) -> Option<Opt
     let rest: Vec<Id> = peers.iter().copied().filter(|p| *p != dragged).collect();
     let at = rest.iter().position(|p| *p == target)?;
     Some(if upper { Some(target) } else { rest.get(at.saturating_add(1)).copied() })
+}
+
+/// Where a dragged folder goes when it is let go over a folder's row: among the folders beside that
+/// one (#1514), before the folder named or last without one, or into it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FolderPlace {
+    Beside(Option<Id>),
+    Into,
+}
+
+/// The place for a folder held at height `y` over the row `r`. `beside` is where it would go among
+/// the folders beside the row's, `into` whether it can go into the row's: with both, the quarter at
+/// each edge is for beside and the middle for into; with one, the whole row is for that one.
+fn folder_place(r: Rect, y: f32, beside: Option<Option<Id>>, into: bool) -> Option<FolderPlace> {
+    let edge = r.height() / 4.0;
+    let at_edge = y < r.min.y + edge || y > r.max.y - edge;
+    match beside {
+        Some(before) if at_edge || !into => Some(FolderPlace::Beside(before)),
+        _ if into => Some(FolderPlace::Into),
+        _ => None,
+    }
+}
+
+/// Whether a folder dragged by its row in the accounts' lists can go into `parent` (`None`: the top
+/// level of `account`), where it isn't already.
+fn goes_into(app: &MailApp, dragged: Id, account: Id, parent: Option<Id>) -> bool {
+    let mb = &app.session.mailbox;
+    mb.folder(dragged).is_some_and(|d| d.account == account && d.parent != parent) && mb.can_move_folder(dragged, parent).is_ok()
 }
 
 /// How far the folder pane scrolls this frame while an account is dragged with the pointer at
@@ -846,33 +889,56 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
             let _ = app.run(command, json!({"ids": ids, "folder": f.id}));
         }
     }
-    // A folder dragged over another beside it: a line where it would go, and the move on letting go.
-    // (Not on the lower half of one whose subfolders show: the drop would land after them all, a
-    // line at this row's edge would lie, so it is no place to drop.)
+    // A folder dragged over another: at the edges of the row of one beside it a line where it would
+    // go, over the middle (or the whole row of any other) a frame, to go into it; the move on
+    // letting go. (Not beside, on the lower half of one whose subfolders show: the drop would land
+    // after them all, a line at this row's edge would lie.) Favorites are only put in order.
     let subtree_shows = !favorite_row && has_children && !app.ui.collapsed_folders.contains(&f.id);
+    let place = |app: &MailApp, dragged: Id, y: f32| {
+        let upper = y < r.center().y;
+        let beside = if upper || !subtree_shows { drop_before(&reorder_peers(app, f.id, favorite_row), dragged, f.id, upper) } else { None };
+        folder_place(r, y, beside, !favorite_row && goes_into(app, dragged, f.account, Some(f.id)))
+    };
     if let Some(drag) = resp.dnd_hover_payload::<FolderDrag>()
         && drag.favorite == favorite_row
         && let Some(pos) = ui.ctx().pointer_interact_pos()
     {
-        let upper = pos.y < r.center().y;
-        if (upper || !subtree_shows) && drop_before(&reorder_peers(app, f.id, favorite_row), drag.id, f.id, upper).is_some() {
-            crate::drag_pointer::note_folder(ui.ctx(), true);
-            let y = if upper { r.min.y + 0.5 } else { r.max.y - 0.5 };
-            let (left, right) = (r.min.x + depth.min(MAX_INDENT_DEPTH) as f32 * INDENT + HIGHLIGHT_LEFT, r.max.x - HIGHLIGHT_RIGHT);
-            ui.painter().line_segment([pos2(left + 3.0, y), pos2(right, y)], Stroke::new(2.0, t.accent));
-            ui.painter().circle_stroke(pos2(left + 3.0, y), 3.0, Stroke::new(2.0, t.accent));
-            app.hit.add("folderGap", f.id, Rect::from_min_max(pos2(left, y - 3.0), pos2(right, y + 3.0)));
+        match place(app, drag.id, pos.y) {
+            Some(FolderPlace::Beside(_)) => {
+                crate::drag_pointer::note_folder(ui.ctx(), true);
+                let y = if pos.y < r.center().y { r.min.y + 0.5 } else { r.max.y - 0.5 };
+                let (left, right) = (r.min.x + depth.min(MAX_INDENT_DEPTH) as f32 * INDENT + HIGHLIGHT_LEFT, r.max.x - HIGHLIGHT_RIGHT);
+                ui.painter().line_segment([pos2(left + 3.0, y), pos2(right, y)], Stroke::new(2.0, t.accent));
+                ui.painter().circle_stroke(pos2(left + 3.0, y), 3.0, Stroke::new(2.0, t.accent));
+                app.hit.add("folderGap", f.id, Rect::from_min_max(pos2(left, y - 3.0), pos2(right, y + 3.0)));
+            }
+            Some(FolderPlace::Into) => {
+                crate::drag_pointer::note_folder(ui.ctx(), true);
+                ui.painter().rect_stroke(row, 0.0, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+                app.hit.add("folderInto", f.id, row);
+            }
+            None => {}
         }
     }
     if egui::DragAndDrop::has_payload_of_type::<FolderDrag>(ui.ctx())
         && let Some(drag) = resp.dnd_release_payload::<FolderDrag>()
         && drag.favorite == favorite_row
         && let Some(pos) = ui.ctx().pointer_interact_pos()
-        && (pos.y < r.center().y || !subtree_shows)
-        && let Some(before) = drop_before(&reorder_peers(app, f.id, favorite_row), drag.id, f.id, pos.y < r.center().y)
     {
-        let cmd = if favorite_row { "folder.reorderFavorite" } else { "folder.reorder" };
-        let _ = app.run(cmd, json!({"id": drag.id, "before": before}));
+        match place(app, drag.id, pos.y) {
+            Some(FolderPlace::Beside(before)) => {
+                let cmd = if favorite_row { "folder.reorderFavorite" } else { "folder.reorder" };
+                let _ = app.run(cmd, json!({"id": drag.id, "before": before}));
+            }
+            Some(FolderPlace::Into) => {
+                // Unfolded, so that the folder is seen where it went.
+                let moved = app.run("folder.move", json!({"id": drag.id, "parent": f.id})).is_ok();
+                if moved && app.ui.collapsed_folders.contains(&f.id) {
+                    let _ = app.execute("ui.toggleFolder", json!({"id": f.id}));
+                }
+            }
+            None => {}
+        }
     }
     // (One of the server's own, Conversation History say, is left as it is, and takes no new
     // folder either: #756.)

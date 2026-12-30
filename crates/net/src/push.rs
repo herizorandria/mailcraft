@@ -1588,7 +1588,7 @@ fn not_again(line: Text) -> Text {
 
 /// Whether the server refused something only for now, by the response codes that say so
 /// (RFC 5530: `UNAVAILABLE`, `INUSE`, `OVERQUOTA`, `LIMIT`): tried again later, it may be taken.
-fn for_now(e: &ProtoError) -> bool {
+pub(crate) fn for_now(e: &ProtoError) -> bool {
     let ProtoError::Rejected(why) = e else { return false };
     let why = why.to_string();
     let code = why.trim_start().strip_prefix('[').and_then(|rest| rest.split([']', ' ']).next()).unwrap_or_default();

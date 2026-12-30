@@ -74,6 +74,16 @@ msgstr "A \"{line}\" nem IMAP válasz."
 msgid "\"{line}\" is not an SMTP reply"
 msgstr "A \"{line}\" nem SMTP válasz."
 
+#. why a mail server couldn't be used
+#: crates/net/src/rename.rs
+msgid "\"{name}\" couldn't be renamed or moved on the server: it has another folder of that name there"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/rename.rs
+msgid "\"{name}\" couldn't be renamed or moved on the server: it stays there as it was"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -103,6 +113,11 @@ msgstr "A {name} egy sorozat, csak a {day}n vagy az egész sorozatban?"
 #, fuzzy
 msgid "\"{name}\" isn't a category kept on this computer only"
 msgstr "A(z) „{name}” nem csak ezen a számítógépen tárolt kategória"
+
+#. why a mail server couldn't be used
+#: crates/net/src/rename.rs
+msgid "\"{name}\" keeps its name and its place on the server: it is one of the server's own folders"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -1529,6 +1544,11 @@ msgid ""
 msgstr ""
 "Hozzáadás a\n"
 "Kedvencekhez"
+
+#. interface
+#: crates/ui-egui/src/summary.rs
+msgid "Add to Calendar"
+msgstr ""
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/ribbon.rs
@@ -5080,13 +5100,13 @@ msgid "Couldn't bring \"{name}\" up to date"
 msgstr "Nem tudtam a {name}-t naprakészen tartani."
 
 #. why a mail server couldn't be used
-#: crates/net/src/push.rs
+#: crates/net/src/push.rs crates/net/src/rename.rs
 #, fuzzy
 msgid "Couldn't bring \"{name}\" up to date: the folder is not on the server"
 msgstr "Nem sikerült a \"{name}\" naprakész: a mappa nincs a kiszolgálón"
 
 #. why a mail server couldn't be used
-#: crates/net/src/push.rs
+#: crates/net/src/push.rs crates/net/src/rename.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't bring the server up to date"
 msgstr "Nem sikerült a szerverrel kapcsolatban"
@@ -5176,7 +5196,7 @@ msgid "Couldn't make a folder on the server: it has no usable name"
 msgstr "Nem sikerült mappát készíteni a szerveren: nincs használható neve"
 
 #. why a mail server couldn't be used
-#: crates/net/src/push.rs
+#: crates/net/src/push.rs crates/net/src/rename.rs
 #, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server"
 msgstr "Nem sikerült a \"{name}\" mappát a szerverre tenni"
@@ -5270,6 +5290,11 @@ msgstr "Nem sikerült beolvasni az üzenetek méretét ebben a mappában: „{na
 #, fuzzy
 msgid "Couldn't reconnect to carry on with \"{name}\""
 msgstr "Nem sikerült újracsatlakozni, hogy folytassa a(z) „{name}” mappával"
+
+#. why a mail server couldn't be used
+#: crates/net/src/rename.rs
+msgid "Couldn't rename or move \"{name}\" on the server"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
@@ -8742,7 +8767,7 @@ msgid "Help"
 msgstr "Súgó"
 
 #. interface
-#: crates/ui-egui/src/reading/warnings.rs
+#: crates/ui-egui/src/reading/warnings.rs crates/ui-egui/src/summary.rs
 #, fuzzy
 msgid "Hide"
 msgstr "Elrejtőzve"
@@ -9080,6 +9105,11 @@ msgstr "Ha még visszakerülhetnek (biztonsági másolatból, felhőmeghajtóró
 #, fuzzy
 msgid "If this is your usual {service} password, {service} wants an app password instead: make one on its security page (the steps are below), then paste it here."
 msgstr "Ha ez a megszokott {service}-jelszava, a(z) {service} helyette alkalmazásjelszót kér: hozzon létre egyet a biztonsági oldalán (a lépések alább láthatók), majd illessze be ide."
+
+#. interface
+#: crates/ui-egui/src/summary.rs
+msgid "If this message sets a meeting or a date, put it in my calendar with its time and place. If it doesn't, say so."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -11569,10 +11599,20 @@ msgid "Mailbox Encryption"
 msgstr "Postafiók titkosítása"
 
 #. interface
+#: crates/ui-egui/src/summary.rs
+msgid "Make Tasks"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Make a signature with New."
 msgstr "Az Új gombbal hozhat létre aláírást."
+
+#. interface
+#: crates/ui-egui/src/summary.rs
+msgid "Make a task for each thing this message asks me to do, with its deadline if there is one. If it asks nothing, say so."
+msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15998,6 +16038,16 @@ msgid "Preferences"
 msgstr "Beállítások"
 
 #. interface
+#: crates/ui-egui/src/summary.rs
+msgid "Prepare a Reply"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/summary.rs
+msgid "Prepare a reply to this message, in my usual style. Leave it open for me to read, and don't send it."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/assistant.rs
 msgid "Preparing a plan"
 msgstr ""
@@ -19239,8 +19289,8 @@ msgstr "Megosztott postafiókok és naptárak: nem engedélyezett ({why})"
 msgid "Shared mailboxes and calendars: waiting for your permission"
 msgstr "Megosztott postafiókok és naptárak: az Ön engedélyére vár"
 
-#. android, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/engine/src/cmd/calendar/share.rs
+#. android, interface, ribbon location
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/engine/src/cmd/calendar/share.rs crates/ui-egui/src/summary.rs
 #, fuzzy
 msgid "Show"
 msgstr "Megjelenítés"
@@ -19279,8 +19329,8 @@ msgstr "Képzés megjelenítése"
 msgid "Show As"
 msgstr "Megjelenítés állapota"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Show Bcc"
 msgstr "Titkos másolat megjelenítése"
@@ -19291,8 +19341,8 @@ msgstr "Titkos másolat megjelenítése"
 msgid "Show Calendar"
 msgstr "Naptár megjelenítése"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Show Cc"
 msgstr "Másolat megjelenítése"
@@ -20779,6 +20829,21 @@ msgstr "Ajánlás címzetteknek"
 msgid "Suggestions"
 msgstr "Javaslatok"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Summarize long messages and conversations when I open them"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/summary.rs
+msgid "Summarize with the assistant"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/summary.rs
+msgid "Summary"
+msgstr ""
+
 #. date and time, name
 #: crates/i18n/src/date.rs crates/time/src/lib.rs
 #, fuzzy
@@ -21610,7 +21675,7 @@ msgid "The assistant needs the desktop app."
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/assistant.rs
+#: crates/ui-egui/src/assistant.rs crates/ui-egui/src/summary.rs
 msgid "The assistant stopped unexpectedly."
 msgstr ""
 
@@ -25672,6 +25737,11 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "Ha szeretne hozzáadni egy másik Google címet, menjen vissza és indítson el egy új fiók beállítást."
 
 #. interface
+#: crates/ui-egui/src/summary.rs
+msgid "To do: {what}"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -25918,7 +25988,7 @@ msgid "Trusted certificate (SHA-256 fingerprint):"
 msgstr "Megbízható tanúsítvány (SHA-256 ujjlenyomat):"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading/encrypted.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/summary.rs
 #, fuzzy
 msgid "Try Again"
 msgstr "Próbálja újra"
@@ -27091,6 +27161,11 @@ msgstr "Ablakok tanúsítványboltja"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "A Windows a tanúsítvány-boltban tartja a tanúsítványt és a privát kulcsát, és még a MailCraft használata előtt kéri Önt."
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "With summaries on, each long message or conversation you open is sent to it too, without asking."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -30452,6 +30527,11 @@ msgstr "A .pst fájl nem olvasható: {why}"
 #, fuzzy
 msgid "the .pst file's reader stopped before it was done"
 msgstr "a .pst fájl olvasója megállt, mielőtt megtörtént volna"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/imap/mod.rs
+msgid "the Inbox can't be renamed"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs

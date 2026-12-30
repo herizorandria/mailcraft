@@ -15,7 +15,13 @@ type Jobs = Rc<RefCell<Vec<Job>>>;
 fn app(enabled: bool) -> (MailApp, Jobs) {
     let jobs: Jobs = Default::default();
     let taken = jobs.clone();
-    let host = Host { run: Box::new(move |job| taken.borrow_mut().push(job)), record: None, speak: None, models: Box::new(|_| channel().1) };
+    let host = Host {
+        run: Box::new(move |job| taken.borrow_mut().push(job)),
+        record: None,
+        speak: None,
+        models: Box::new(|_| channel().1),
+        summarize: Box::new(|_, _| channel().1),
+    };
     let session = Session::at(mailcraft_engine::sample::mailbox(1_791_993_600, 0), 1_791_993_600, 0);
     let mut app = MailApp::new(session, Services { assistant: Some(host), ..Default::default() });
     app.autosave = false;

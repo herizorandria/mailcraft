@@ -202,6 +202,61 @@ pub struct SyncRequest {
     /// signs in with Google, and only while moves are switched on; empty otherwise.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub gmail_moves: Vec<GmailMove>,
+    /// Folders renamed or moved here that the server is to rename, parents before what is in
+    /// them: the last thing of a run.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub renames: Vec<RenameFolder>,
+}
+
+/// A folder the owner renamed or moved here ([`SyncRequest::renames`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct RenameFolder {
+    pub folder: Id,
+    /// The mailbox it follows, by its path on the server.
+    pub remote: String,
+    /// Its new name; `None` when it was only moved, and keeps the name it has there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Its new place; `None` when it was only renamed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub place: Option<FolderPlace>,
+    /// The folder it is in here, by which the answer is known for this place's and not for one it
+    /// was moved to meanwhile.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent: Option<Id>,
+}
+
+/// Where a folder goes: below the nearest folder above it that the server has (`above`; `None`:
+/// the top level), in the folders of this computer between the two, which are made there first.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FolderPlace {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub above: Option<Id>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub make: Vec<(Id, String)>,
+}
+
+/// A mailbox the server renamed ([`SyncRequest::renames`]), with all that is under it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FolderRenamed {
+    /// What was asked.
+    pub asked: RenameFolder,
+    pub from: String,
+    /// Its path now (`from`, when it was there already).
+    pub to: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delimiter: Option<char>,
+}
+
+impl FolderRenamed {
+    /// The path now of the mailbox that was `remote`: `None` when it wasn't this one nor under it.
+    pub fn renames(&self, remote: &str) -> Option<String> {
+        let rest = remote.strip_prefix(self.from.as_str()).filter(|_| !self.from.is_empty() && !self.to.is_empty())?;
+        (rest.is_empty() || self.delimiter.is_some_and(|d| rest.starts_with(d))).then(|| format!("{}{rest}", self.to))
+    }
 }
 
 /// Most moves between Gmail's categories asked of Gmail's API in one run ([`SyncRequest::gmail_moves`]):
@@ -1021,6 +1076,13 @@ pub struct SyncResult {
     /// Mailboxes made on the server, whether or not the move they were made for went through.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub created: Vec<Created>,
+    /// Mailboxes the server renamed ([`SyncRequest::renames`]): taken in after all else of the
+    /// piece, which speaks of them by the names they had.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub renamed: Vec<FolderRenamed>,
+    /// Folders whose rename or move the server refused (see `errors`): not asked for again.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rename_refused: Vec<RenameFolder>,
     /// What became of [`SyncRequest::places`]: the messages the server took. One that isn't here
     /// nor in `unplaced` wasn't tried, or its answer was lost, and is put there again next time.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1142,6 +1204,7 @@ impl SyncResult {
             + self.moved.len()
             + self.deleted.len()
             + self.created.len()
+            + self.renamed.len()
             + self.placed.len()
             + self.unplaced.len()
             + self.deferred.len()
@@ -1164,6 +1227,7 @@ impl SyncResult {
             && self.blind_sent.is_empty()
             && self.unsigned.is_empty()
             && self.refused.is_empty()
+            && self.rename_refused.is_empty()
             && self.gmail_refused.is_empty()
             && self.gmail_unsent == 0
             && self.not_read.is_empty()
@@ -1197,6 +1261,8 @@ impl SyncResult {
             moved: _,
             deleted: _,
             created: _,
+            renamed: _,
+            rename_refused: _,
             placed: _,
             unplaced: _,
             deferred: _,
@@ -1257,6 +1323,8 @@ impl SyncResult {
         self.moved.extend(later.moved);
         self.deleted.extend(later.deleted);
         self.created.extend(later.created);
+        self.renamed.extend(later.renamed);
+        self.rename_refused.extend(later.rename_refused);
         self.placed.extend(later.placed);
         self.unplaced.extend(later.unplaced);
         self.deferred.extend(later.deferred);

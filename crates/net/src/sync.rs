@@ -1275,6 +1275,21 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
             return alive.then_some(imap);
         }
     };
+    // Renamed there by a run whose answer never came: told now, before the listing would have
+    // those mailboxes for new ones. The next run goes on with their names of now.
+    let own = personal.as_ref().map(|ns| (ns.prefix.as_str(), ns.delimiter));
+    match crate::rename::lost_answers(run, &mut imap, &mailboxes, own) {
+        Ok(false) => {}
+        Ok(true) => {
+            run.out.unfiled.extend(lost);
+            return Some(imap);
+        }
+        Err(e) => {
+            let alive = run.failed(said!("Couldn't bring the server up to date"), &e);
+            run.out.unfiled.extend(lost);
+            return alive.then_some(imap);
+        }
+    }
     // Folders that already follow a server mailbox keep their job.
     let tied: Vec<(&str, FolderKind)> = request.folders.iter().filter(|f| !f.remote.is_empty()).map(|f| (f.remote.as_str(), f.kind)).collect();
     let plan = planned(&mailboxes, &tied, host.microsoft, &others);
@@ -1340,7 +1355,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     gmail_moves(run, host);
     // Asked only to tell, not to read: done.
     if request.push_only {
-        return Some(imap);
+        return crate::rename::rename(run, &mut imap, &mailboxes, own).then_some(imap);
     }
     // From here on the server is only read: the run can be called off in the middle of a command.
     imap.get_mut().watch(Some(run.cancel));
@@ -1429,7 +1444,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
         run.unread = run.unread.saturating_sub(u64::from(first));
     }
     run.out.read_through = !run.cancelled() && !left_for_later;
-    Some(imap)
+    crate::rename::rename(run, &mut imap, &mailboxes, own).then_some(imap)
 }
 
 /// The Inbox, read before the folders are listed (#276): `Ok(Some(id))` with the local folder

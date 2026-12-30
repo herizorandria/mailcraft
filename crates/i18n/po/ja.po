@@ -72,6 +72,16 @@ msgstr "「{line}」は IMAP の応答ではありません"
 msgid "\"{line}\" is not an SMTP reply"
 msgstr "「{line}」は SMTP の応答ではありません"
 
+#. why a mail server couldn't be used
+#: crates/net/src/rename.rs
+msgid "\"{name}\" couldn't be renamed or moved on the server: it has another folder of that name there"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/rename.rs
+msgid "\"{name}\" couldn't be renamed or moved on the server: it stays there as it was"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -101,6 +111,11 @@ msgstr "「{name}」は定期的なアイテムの 1 件です。{day}のこの�
 #, fuzzy
 msgid "\"{name}\" isn't a category kept on this computer only"
 msgstr "「{name}」はこのコンピューターだけに保存される分類項目ではありません"
+
+#. why a mail server couldn't be used
+#: crates/net/src/rename.rs
+msgid "\"{name}\" keeps its name and its place on the server: it is one of the server's own folders"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -1524,6 +1539,11 @@ msgid ""
 msgstr ""
 "お気に入りに\n"
 "追加"
+
+#. interface
+#: crates/ui-egui/src/summary.rs
+msgid "Add to Calendar"
+msgstr ""
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/ribbon.rs
@@ -5077,13 +5097,13 @@ msgid "Couldn't bring \"{name}\" up to date"
 msgstr "「{name}」を最新の状態にできませんでした"
 
 #. why a mail server couldn't be used
-#: crates/net/src/push.rs
+#: crates/net/src/push.rs crates/net/src/rename.rs
 #, fuzzy
 msgid "Couldn't bring \"{name}\" up to date: the folder is not on the server"
 msgstr "「{name}」を最新の状態にできませんでした: フォルダーがサーバー上にありません"
 
 #. why a mail server couldn't be used
-#: crates/net/src/push.rs
+#: crates/net/src/push.rs crates/net/src/rename.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't bring the server up to date"
 msgstr "サーバーを最新の状態にできませんでした"
@@ -5173,7 +5193,7 @@ msgid "Couldn't make a folder on the server: it has no usable name"
 msgstr "サーバーにフォルダーを作成できませんでした: 使用できる名前がありません"
 
 #. why a mail server couldn't be used
-#: crates/net/src/push.rs
+#: crates/net/src/push.rs crates/net/src/rename.rs
 #, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server"
 msgstr "サーバーにフォルダー「{name}」を作成できませんでした"
@@ -5267,6 +5287,11 @@ msgstr "「{name}」のメッセージのサイズを読み取れませんでし
 #, fuzzy
 msgid "Couldn't reconnect to carry on with \"{name}\""
 msgstr "「{name}」の処理を続けるための再接続ができませんでした"
+
+#. why a mail server couldn't be used
+#: crates/net/src/rename.rs
+msgid "Couldn't rename or move \"{name}\" on the server"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
@@ -8739,7 +8764,7 @@ msgid "Help"
 msgstr "ヘルプ"
 
 #. interface
-#: crates/ui-egui/src/reading/warnings.rs
+#: crates/ui-egui/src/reading/warnings.rs crates/ui-egui/src/summary.rs
 #, fuzzy
 msgid "Hide"
 msgstr "非表示"
@@ -9077,6 +9102,11 @@ msgstr "(バックアップ、クラウド ドライブ、別のディスクな�
 #, fuzzy
 msgid "If this is your usual {service} password, {service} wants an app password instead: make one on its security page (the steps are below), then paste it here."
 msgstr "いつもの {service} のパスワードの場合、{service} では代わりにアプリ パスワードが必要です。セキュリティのページで作成し (手順は下にあります)、ここに貼り付けてください。"
+
+#. interface
+#: crates/ui-egui/src/summary.rs
+msgid "If this message sets a meeting or a date, put it in my calendar with its time and place. If it doesn't, say so."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -11563,10 +11593,20 @@ msgid "Mailbox Encryption"
 msgstr "メールボックスの暗号化"
 
 #. interface
+#: crates/ui-egui/src/summary.rs
+msgid "Make Tasks"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Make a signature with New."
 msgstr "[新規作成] で署名を作成してください。"
+
+#. interface
+#: crates/ui-egui/src/summary.rs
+msgid "Make a task for each thing this message asks me to do, with its deadline if there is one. If it asks nothing, say so."
+msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15993,6 +16033,16 @@ msgid "Preferences"
 msgstr "設定"
 
 #. interface
+#: crates/ui-egui/src/summary.rs
+msgid "Prepare a Reply"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/summary.rs
+msgid "Prepare a reply to this message, in my usual style. Leave it open for me to read, and don't send it."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/assistant.rs
 msgid "Preparing a plan"
 msgstr ""
@@ -19237,8 +19287,8 @@ msgstr "共有メールボックスと予定表: 許可されていません ({w
 msgid "Shared mailboxes and calendars: waiting for your permission"
 msgstr "共有メールボックスと予定表: 許可を待っています"
 
-#. android, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/engine/src/cmd/calendar/share.rs
+#. android, interface, ribbon location
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/engine/src/cmd/calendar/share.rs crates/ui-egui/src/summary.rs
 #, fuzzy
 msgid "Show"
 msgstr "表示"
@@ -19279,8 +19329,8 @@ msgstr ""
 msgid "Show As"
 msgstr "公開方法"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Show Bcc"
 msgstr "BCC を表示"
@@ -19291,8 +19341,8 @@ msgstr "BCC を表示"
 msgid "Show Calendar"
 msgstr "予定表の表示"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Show Cc"
 msgstr "CC を表示"
@@ -20779,6 +20829,21 @@ msgstr "受信者を提案"
 msgid "Suggestions"
 msgstr "修正候補"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Summarize long messages and conversations when I open them"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/summary.rs
+msgid "Summarize with the assistant"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/summary.rs
+msgid "Summary"
+msgstr ""
+
 #. date and time, name
 #: crates/i18n/src/date.rs crates/time/src/lib.rs
 #, fuzzy
@@ -21610,7 +21675,7 @@ msgid "The assistant needs the desktop app."
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/assistant.rs
+#: crates/ui-egui/src/assistant.rs crates/ui-egui/src/summary.rs
 msgid "The assistant stopped unexpectedly."
 msgstr ""
 
@@ -25649,6 +25714,11 @@ msgid "To add another Google address, go back and start a new account setup."
 msgstr "別の Google アドレスを追加するには、戻ってアカウントの新規セットアップを開始してください。"
 
 #. interface
+#: crates/ui-egui/src/summary.rs
+msgid "To do: {what}"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -25895,7 +25965,7 @@ msgid "Trusted certificate (SHA-256 fingerprint):"
 msgstr "信頼済みの証明書 (SHA-256 指紋):"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading/encrypted.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/summary.rs
 #, fuzzy
 msgid "Try Again"
 msgstr "再試行"
@@ -27062,6 +27132,11 @@ msgstr "Windows の証明書ストア"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows は証明書と秘密鍵を証明書ストアに保管し、MailCraft が使用する前に確認を求めます。"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "With summaries on, each long message or conversation you open is sent to it too, without asking."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -30418,6 +30493,11 @@ msgstr ".pst ファイルを読み取れませんでした: {why}"
 #, fuzzy
 msgid "the .pst file's reader stopped before it was done"
 msgstr ".pst ファイルのリーダーが、完了前に停止しました"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/imap/mod.rs
+msgid "the Inbox can't be renamed"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs

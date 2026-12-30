@@ -1,0 +1,1 @@
+- Folders you rename or move in an IMAP account are renamed and moved on the mail server too, so your phone and webmail show the same tree. A name that is taken there is left alone and you are told; folders put in Deleted Items stay where they are on the server.

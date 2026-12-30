@@ -725,6 +725,60 @@ fn a_folder_is_dragged_and_moved_with_its_menu() {
     assert!(harness.query_by_label("Move Up").is_none());
 }
 
+/// The middle of a row is for going into its folder, the quarter at each edge for beside it; a row
+/// that takes only one of the two is for that one throughout, and one that takes neither for none.
+#[test]
+fn a_rows_middle_is_into_and_its_edges_beside() {
+    let r = Rect::from_min_max(pos2(0.0, 100.0), pos2(200.0, 124.0));
+    let beside = Some(Some(7));
+    assert_eq!(folder_place(r, 103.0, beside, true), Some(FolderPlace::Beside(Some(7))));
+    assert_eq!(folder_place(r, 112.0, beside, true), Some(FolderPlace::Into));
+    assert_eq!(folder_place(r, 121.0, Some(None), true), Some(FolderPlace::Beside(None)));
+    assert_eq!(folder_place(r, 112.0, beside, false), Some(FolderPlace::Beside(Some(7))));
+    assert_eq!(folder_place(r, 103.0, None, true), Some(FolderPlace::Into));
+    assert_eq!(folder_place(r, 112.0, None, false), None);
+}
+
+/// A folder dragged onto the middle of another goes into it, also into a folded one, which unfolds,
+/// and into Inbox; never into one of its own; dragged onto its account's heading it comes out again.
+#[test]
+fn a_folder_is_dragged_into_another_and_out() {
+    let mut harness = window();
+    let (account, [alpha, beta, gamma]) = three_folders(&mut harness);
+    let parent = |h: &egui_kittest::Harness<'static, MailApp>, id: Id| h.state().session.mailbox.folder(id).unwrap().parent;
+    let row = |h: &egui_kittest::Harness<'static, MailApp>, id: Id| h.state().hit.rect("folder", id).unwrap().center();
+    let drag = |h: &mut egui_kittest::Harness<'static, MailApp>, from: Pos2, to: Pos2| {
+        press_and_move(h, from, to);
+        let_go(h, to);
+    };
+    // Beta into Alpha: Alpha's row is framed while it is held, with no line beside it.
+    let (from, to) = (row(&harness, beta), row(&harness, alpha));
+    press_and_move(&mut harness, from, to);
+    assert!(harness.state().hit.rect("folderInto", alpha).is_some());
+    assert!(harness.state().hit.rect("folderGap", alpha).is_none());
+    let_go(&mut harness, to);
+    assert_eq!(parent(&harness, beta), Some(alpha));
+    // Alpha into Beta, which is in it: nothing.
+    let (from, to) = (row(&harness, alpha), row(&harness, beta));
+    drag(&mut harness, from, to);
+    assert_eq!((parent(&harness, alpha), parent(&harness, beta)), (None, Some(alpha)));
+    // Gamma into Alpha while it is folded: it unfolds.
+    harness.state_mut().execute("ui.toggleFolder", serde_json::json!({"id": alpha})).unwrap();
+    harness.run_steps(3);
+    let (from, to) = (row(&harness, gamma), row(&harness, alpha));
+    drag(&mut harness, from, to);
+    assert_eq!(parent(&harness, gamma), Some(alpha));
+    assert!(!harness.state().ui.collapsed_folders.contains(&alpha));
+    // Out again, on the account's heading; then into Inbox.
+    let (from, to) = (row(&harness, gamma), harness.state().hit.rect("folderHeading", account).unwrap().center());
+    drag(&mut harness, from, to);
+    assert_eq!(parent(&harness, gamma), None);
+    let inbox = harness.state().session.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    let (from, to) = (row(&harness, gamma), row(&harness, inbox));
+    drag(&mut harness, from, to);
+    assert_eq!(parent(&harness, gamma), Some(inbox));
+}
+
 /// #1514: the Favorites kept in MailCraft move with their menu too.
 #[test]
 fn a_favorite_is_moved_with_its_menu() {

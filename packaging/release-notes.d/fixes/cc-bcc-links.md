@@ -1,0 +1,1 @@
+- A message being written has *Cc* and *Bcc* at the end of its To line: a click opens the line, for that message, without going through Options › Show Fields.

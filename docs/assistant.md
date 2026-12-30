@@ -50,6 +50,17 @@ avez envoyés, à cette personne d'abord, et reprend votre façon d'écrire.
 système : Windows et macOS en ont une ; sous Linux, installez `speech-dispatcher` ou `espeak-ng`.
 Le texte lu ne quitte pas l'ordinateur. Une nouvelle demande, ou un nouveau clic, l'arrête.
 
+## Le résumé au-dessus d'un mail
+
+Une conversation, ou un mail long, porte une carte **Résumé** sous son en-tête. Cliquez sur
+**Résumer avec l'assistant** : quelques lignes disent l'essentiel, puis ce qu'on vous demande de faire.
+Trois boutons préparent une réponse (jamais envoyée), créent les tâches ou ajoutent le rendez-vous.
+
+Pour que le résumé se fasse tout seul, cochez **Résumer les longs messages et les conversations quand
+je les ouvre** dans les réglages de l'assistant. Chaque long mail ouvert plus d'une seconde et demie part
+alors au fournisseur ; ceux des indésirables et des éléments supprimés, seulement à votre clic. Un message
+chiffré n'est jamais envoyé. Les résumés restent en mémoire et disparaissent à la fermeture.
+
 ## Ranger et archiver toute la boîte
 
 L'assistant ne lit pas vos mails un par un : il compte qui écrit, combien et depuis quand (jusqu'à
@@ -80,7 +91,7 @@ s'affiche, puis la demande est exécutée. Fixer « Langue parlée » améliore 
 ## Vie privée
 
 Rien ne part tant que l'assistant n'est pas activé, puis seulement quand vous demandez quelque
-chose : votre demande ou votre enregistrement, et les messages (vos envois récents compris, quand il écrit pour vous), événements et contacts que
+chose (ou ouvrez un long mail, si vous avez activé les résumés automatiques) : votre demande ou votre enregistrement, et les messages (vos envois récents compris, quand il écrit pour vous), événements et contacts que
 l'assistant lit pour y répondre vont au fournisseur choisi, selon ses conditions. Avec Ollama, tout
 reste sur votre ordinateur. La clé est gardée dans le coffre du système (Gestionnaire
 d'identifiants Windows, trousseau macOS, Secret Service sous Linux), jamais dans un fichier.
@@ -91,6 +102,7 @@ d'identifiants Windows, trousseau macOS, Secret Service sous Linux), jamais dans
 |---|---|
 | `crates/assistant` | la boucle modèle ↔ outils, les requêtes, le WAV ; aucun accès réseau ni micro |
 | `crates/ui-egui/src/assistant.rs` | le panneau et sa configuration |
+| `crates/ui-egui/src/summary.rs`, `crates/assistant/src/summary.rs` | la carte de résumé ; sa demande, sans aucun outil |
 | `apps/mailcraft/src/assistant_host.rs` | HTTPS, microphone, fil d'exécution |
 | `apps/mailcraft/src/speech.rs` | la lecture à voix haute, par un programme du système |
 
